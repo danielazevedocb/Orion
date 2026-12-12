@@ -6,7 +6,7 @@ Estado em 2026-12-12: v1 em desenvolvimento; fases 1 e 2 do roadmap concluídas.
 
 - Nome: Orion (antes "Jarvis").
 - Interface em Python + PySide6, com cabeça animada desenhada por código.
-- LLM inicial: NVIDIA (API compatível com OpenAI). Rápido = Nemotron 3.5 Lightning; Pesado em aberto (o Nemotron 3 Super foi descontinuado), por ora usa o Lightning. Copiar o nome exato de build.nvidia.com e testar o tool calling.
+- LLM inicial: NVIDIA (API compatível com OpenAI). Rápido = Nemotron 3.5 Lightning; Pesado = `nvidia/nemotron-3-ultra-550b-a55b` (o Nemotron 3 Super foi descontinuado). Copiar o nome exato de build.nvidia.com e testar o tool calling.
 - Só modelos gratuitos por ora; o painel de custos (RF-12) fica desligado até haver modelo pago.
 - LLM local é perfil opcional (por exemplo, Ollama).
 - Hardware: RTX 3060 com 8 GB de VRAM e 16 GB de RAM; evitar LLM local e Whisper ao mesmo tempo.
@@ -17,7 +17,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-Escolher o modelo Pesado (o Super 3 foi descontinuado) e seguir para a fase 3, painéis de CPU, RAM e GPU ([v1, Roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
+Fase 3: painéis de CPU, RAM e GPU ([v1, Roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
 
 ## Pendências
 
