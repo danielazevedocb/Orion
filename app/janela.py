@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from prototipo import tema
-from prototipo.abrir_app import abrir_app, resolver_nome
-from prototipo.cabeca import Cabeca
-from prototipo.llm import SemChave, conversar, criar_cliente
+from app import tema
+from app.abrir_app import abrir_app, resolver_nome
+from app.cabeca import Cabeca
+from app.llm import SemChave, conversar, criar_cliente
 
 log = logging.getLogger(__name__)
 

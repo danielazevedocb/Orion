@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from openai import OpenAI
 
-from prototipo.abrir_app import ESQUEMA, abrir_app
+from app.abrir_app import ESQUEMA, abrir_app
 
 URL_PADRAO = "https://integrate.api.nvidia.com/v1"
 MODELO_PADRAO = "nvidia/nemotron-3.5-lightning-30b-a3b"

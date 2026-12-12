@@ -3,7 +3,7 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
-from prototipo.janela import Janela
+from app.janela import Janela
 
 
 def main() -> int:

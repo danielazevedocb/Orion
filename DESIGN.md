@@ -10,7 +10,7 @@ PySide6 6.12.1 (widgets, QSS e `QPainter`). Fonte: Segoe UI. Orbitron e Rajdhani
 
 ## Tokens e componentes
 
-A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indice.md#8-base-visual-vale-para-todas-as-fases); os componentes estão descritos em [.docs/01-ORION-v1.md](.docs/01-ORION-v1.md#design-da-v1). No protótipo, os tokens vivem em `prototipo/tema.py`.
+A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indice.md#8-base-visual-vale-para-todas-as-fases); os componentes estão descritos em [.docs/01-ORION-v1.md](.docs/01-ORION-v1.md#design-da-v1). No protótipo, os tokens vivem em `app/tema.py`.
 
 ## Acessibilidade e movimento
 

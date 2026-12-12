@@ -9,7 +9,7 @@ from PySide6.QtCore import QElapsedTimer, QLineF, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
-from prototipo import tema
+from app import tema
 
 ANEIS = 24
 GOMOS = 32

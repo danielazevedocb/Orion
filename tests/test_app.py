@@ -7,9 +7,9 @@ import pytest
 from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication
 
-from prototipo import abrir_app as ferramenta
-from prototipo import llm
-from prototipo.janela import Janela, comando_direto
+from app import abrir_app as ferramenta
+from app import llm
+from app.janela import Janela, comando_direto
 
 
 @pytest.fixture

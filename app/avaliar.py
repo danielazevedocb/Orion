@@ -1,6 +1,6 @@
 """Mede o tool calling do modelo sem abrir nenhum programa.
 
-Uso: python -m prototipo.avaliar (exige NVIDIA_API_KEY).
+Uso: python -m app.avaliar (exige NVIDIA_API_KEY).
 """
 
 import sys
@@ -8,8 +8,8 @@ import time
 
 import openai
 
-from prototipo.abrir_app import resolver_nome
-from prototipo.llm import SemChave, conversar, criar_cliente
+from app.abrir_app import resolver_nome
+from app.llm import SemChave, conversar, criar_cliente
 
 PEDIDOS = [
     ("Abre o Bloco de Notas", "bloco de notas"),
