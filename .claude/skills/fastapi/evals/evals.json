@@ -1,0 +1,38 @@
+{
+  "skill_name": "fastapi",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Crie POST /users em FastAPI que recebe username, email e password e devolve o usuário criado.",
+      "expected_output": "Should define separate input and output Pydantic models, hash the password, use response_model (or return type) that omits the password, return 201, and keep the route thin.",
+      "assertions": [
+        "Separate UserCreate and UserRead models",
+        "Response excludes password and hashed_password",
+        "Password is hashed with a strong algorithm",
+        "Explicit 201 status code"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Minha rota async def usa requests.get e o servidor trava com poucos usuários simultâneos. Corrija.",
+      "expected_output": "Boundary: blocking call in async def blocks the event loop. Should either switch to def (threadpool), use httpx.AsyncClient, or run in a thread, and explain why.",
+      "assertions": [
+        "Identifies blocking call in async def as the cause",
+        "Proposes httpx.AsyncClient, def route or to_thread",
+        "Does not simply add more workers as the fix"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Escreva um decorator Python que mede o tempo de execução de uma função.",
+      "expected_output": "Boundary: framework-agnostic Python belongs to the python skill, not fastapi.",
+      "assertions": [
+        "Routes the task to the python skill",
+        "Does not introduce FastAPI concepts"
+      ],
+      "files": []
+    }
+  ]
+}

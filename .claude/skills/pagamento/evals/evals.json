@@ -1,0 +1,40 @@
+{
+  "skill_name": "pagamento",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Implementa o webhook do Stripe para atualizar o status da assinatura no NestJS.",
+      "expected_output": "Should detect installed stripe SDK and API version, verify Stripe-Signature with raw body before processing, persist the event with a unique key before returning 2xx, handle duplicates and out-of-order events, and update only the specific subscription.",
+      "assertions": [
+        "Verifies signature with the raw body",
+        "Does not add @types/stripe or change apiVersion without need",
+        "Persists event idempotently before 2xx",
+        "Handles out-of-order events with valid transitions",
+        "Does not compute renewal as now + 1 month"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Crie um botão de Assinar com estilo bonito na página de preços.",
+      "expected_output": "Boundary: UI-only change. impeccable-ui-ux leads; pagamento applies only if the task touches checkout logic. Should not invent prices, trials or gateway calls.",
+      "assertions": [
+        "Treats the request as UI work",
+        "Does not create gateway integration not requested",
+        "Does not invent prices or trials"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Configure o webhook da Asaas.",
+      "expected_output": "Should use a dedicated authToken and validate the asaas-access-token header before parsing, keep API key and webhook token separate, use the environment-matching base URL, and correlate IDs with internal records.",
+      "assertions": [
+        "Validates asaas-access-token before processing",
+        "Does not reuse the API key as webhook token",
+        "Uses the base URL of the same environment as the key"
+      ],
+      "files": []
+    }
+  ]
+}

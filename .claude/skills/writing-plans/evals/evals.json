@@ -1,0 +1,38 @@
+{
+  "skill_name": "writing-plans",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Escreva um plano para migrar nossa API de REST para GraphQL gradualmente, sem implementar nada ainda.",
+      "expected_output": "Should produce a markdown plan with context, goals, out of scope, approach, ordered steps with dependencies, material risks with rollout and rollback, done criteria and validation, with one main recommendation.",
+      "assertions": [
+        "Includes ordered steps with dependencies",
+        "Includes risks with rollout and rollback",
+        "Includes done criteria and validation",
+        "Gives one main recommendation",
+        "Does not include production code"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Gere o PRD da funcionalidade de convites de equipe, com regras de negócio e critérios de aceite.",
+      "expected_output": "Boundary: product PRD belongs to prd-generator, not writing-plans.",
+      "assertions": [
+        "Routes the task to prd-generator",
+        "Does not produce a technical implementation plan"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Faça um plano para renomear a variável `usr` para `user` em um arquivo.",
+      "expected_output": "Should keep the plan proportional: tiny change, tiny plan, no bureaucratic sections.",
+      "assertions": [
+        "Keeps the plan very short",
+        "Omits inapplicable sections"
+      ],
+      "files": []
+    }
+  ]
+}

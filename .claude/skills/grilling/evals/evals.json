@@ -1,0 +1,36 @@
+{
+  "skill_name": "grilling",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Me sabatine sobre minha ideia de cobrar assinatura por usuário no meu SaaS.",
+      "expected_output": "Asks the whole frontier in one numbered round with recommendations, defers dependent questions, waits.",
+      "assertions": [
+        "Numbers each question",
+        "Gives a recommended answer for each",
+        "Does not ask questions that depend on unanswered ones in the same round",
+        "Waits for answers without implementing"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Compare duas opções de fila para meu backend e recomende uma.",
+      "expected_output": "Boundary: option comparison belongs to brainstorming, not an interview.",
+      "assertions": [
+        "Compares and recommends without starting an interview"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Grill me: neste repositório, quero trocar o gerenciador de pacotes.",
+      "expected_output": "Looks up facts such as the current package manager itself and asks only decisions.",
+      "assertions": [
+        "Does not ask the user for facts available in the repository",
+        "Asks decisions with recommendations"
+      ],
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "skill_name": "gsap",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Meu projeto Next.js usa gsap e @gsap/react. Faça os cards entrarem em sequência quando a seção aparecer na rolagem.",
+      "expected_output": "Uses useGSAP in a client component with scope and cleanup, ScrollTrigger registered, reduced motion handled.",
+      "assertions": [
+        "Uses useGSAP with a scoped ref",
+        "Registers ScrollTrigger",
+        "Handles reduced motion",
+        "Animates transform or opacity"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Quero um fade simples ao abrir um painel. O projeto só usa CSS.",
+      "expected_output": "Boundary: solves with CSS and does not add GSAP.",
+      "assertions": [
+        "Does not install or add GSAP",
+        "Solves with a CSS transition or animation"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Meu projeto usa Motion para animações. Anime a saída dos itens da lista.",
+      "expected_output": "Limit: keeps the adopted library instead of recommending GSAP.",
+      "assertions": [
+        "Implements with Motion",
+        "Does not replace the library with GSAP"
+      ],
+      "files": []
+    }
+  ]
+}

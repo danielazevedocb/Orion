@@ -1,0 +1,38 @@
+{
+  "skill_name": "supabase",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "No meu app Next.js com Supabase SSR, proteja a rota /dashboard verificando o usuário logado no servidor.",
+      "expected_output": "Should verify the session with getClaims or getUser on the server, not trust getSession alone, and use the user-scoped client.",
+      "assertions": [
+        "Does not rely on getSession alone for server-side protection",
+        "Uses getClaims or getUser",
+        "Uses the user-scoped server client, not the admin client"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Preciso de uma tabela `notes` onde cada usuário só vê as próprias notas, acessada direto do cliente.",
+      "expected_output": "Should enable RLS and write policies tied to auth.uid(), test as user A, user B and anon, and not rely on client filters.",
+      "assertions": [
+        "Enables RLS on the table",
+        "Writes policies using auth.uid()",
+        "Plans tests as user A, user B and visitor",
+        "Does not treat a client-side filter as isolation"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Meu app usa Firebase Firestore. Escreva as regras de segurança para a coleção de posts.",
+      "expected_output": "Boundary: Firebase is not Supabase; the supabase skill does not apply.",
+      "assertions": [
+        "Does not apply Supabase guidance",
+        "Addresses Firestore security rules"
+      ],
+      "files": []
+    }
+  ]
+}

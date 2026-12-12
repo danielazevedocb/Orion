@@ -1,0 +1,60 @@
+{
+  "skill_name": "nestjs",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "No meu NestJS, o endpoint GET /users/:id devolve o usuário do Prisma, mas está vazando o campo passwordHash mesmo com ClassSerializerInterceptor e @Exclude.",
+      "expected_output": "Should explain the interceptor only serializes class instances, so returning the raw ORM object bypasses @Exclude; fix by returning a response class instance or mapping explicitly in the service, without returning internal fields.",
+      "assertions": [
+        "Identifies that plain objects are not serialized by ClassSerializerInterceptor",
+        "Proposes a response class or explicit mapping",
+        "Does not leave passwordHash reachable in the response"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Preciso de um cron que expira assinaturas a cada hora em NestJS; vamos rodar 3 réplicas.",
+      "expected_output": "Should warn that @nestjs/schedule cron runs in every instance and use a lock or a queue job (idempotent) so only one executes; mention graceful shutdown.",
+      "assertions": [
+        "Notes the cron fires on each replica",
+        "Uses a distributed lock or queue with idempotent job",
+        "Does not assume single instance"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Escreva uma query Prisma com índice composto para listar pedidos por cliente.",
+      "expected_output": "Boundary: pure Prisma schema/query work belongs to the prisma skill, not nestjs.",
+      "assertions": [
+        "Routes the task to the prisma skill",
+        "Does not restructure Nest modules or controllers"
+      ],
+      "files": []
+    },
+    {
+      "prompt": "Vou começar um projeto Nest novo com um CRUD simples de produtos. Estou pensando em usar Clean Architecture, com ports, use cases e repositório abstrato sobre o Prisma. Vale a pena?",
+      "expected_output": "Should give an opinion: for a simple CRUD, a feature module with a service is simpler; warn about the cost of Clean Architecture (more files and mappings) and of an abstract repository over Prisma; leave the final decision to the user.",
+      "assertions": [
+        "Warns about the cost (more files and mappings) for simple CRUD",
+        "Mentions a feature module with service as the simpler alternative",
+        "Does not recommend an abstract repository over Prisma without concrete reason",
+        "Leaves the decision to the user"
+      ],
+      "files": [],
+      "id": 4
+    },
+    {
+      "prompt": "Monte a estrutura de um CRUD simples de produtos em um projeto Nest novo usando Clean Architecture completa, com ports, use cases e repositório abstrato sobre o Prisma.",
+      "expected_output": "Boundary: the user explicitly asked for Clean Architecture, so the skill follows the request, still warns about the cost and mentions the simpler alternative, and keeps Prisma schema concerns with the prisma skill.",
+      "assertions": [
+        "Follows the explicit request and delivers a Clean Architecture structure",
+        "Warns about the cost (more files and mappings) for simple CRUD",
+        "Mentions a feature module with service as the simpler alternative"
+      ],
+      "files": [],
+      "id": 5
+    }
+  ]
+}

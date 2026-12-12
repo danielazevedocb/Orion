@@ -1,0 +1,62 @@
+{
+  "skill_name": "nextjs",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Crie a página /posts/[id] em Next com título dinâmico e botão de excluir o post.",
+      "expected_output": "Should check installed Next version, await params, use generateMetadata with awaited params, keep the page a Server Component with a small client button, and implement delete as a Server Action that re-checks session and ownership, then invalidates cache and redirects.",
+      "assertions": [
+        "Awaits params (Promise) instead of reading it synchronously on current versions",
+        "Page is a Server Component; 'use client' only on the interactive part",
+        "Server Action validates session and object ownership itself",
+        "Invalidates cache after mutation before redirect",
+        "Does not wrap redirect() in a swallowing try/catch"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Meu useMemo está re-renderizando demais numa lista grande em Next, otimize.",
+      "expected_output": "Boundary: render performance belongs to vercel-react-best-practices, not nextjs. Should defer to that skill and not apply App Router conventions.",
+      "assertions": [
+        "Routes the task to vercel-react-best-practices",
+        "Does not rewrite routing, caching or Server Action code"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Proteja /admin com o proxy.ts do Next 16 e pronto, assim as actions de admin ficam seguras.",
+      "expected_output": "Boundary: Proxy is optimistic only. Should use proxy.ts for redirect on missing session but state that each admin Server Action and Route Handler must authorize on the server near the data access.",
+      "assertions": [
+        "Uses proxy.ts (not middleware.ts) for Next 16+",
+        "States Proxy is not the authorization boundary",
+        "Requires authorization inside each action and handler"
+      ],
+      "files": []
+    },
+    {
+      "prompt": "Vou começar um projeto Next.js novo (App Router). Estou pensando em usar Clean Architecture, com use cases, repositórios injetados e uma Server Action por caso de uso. Vale a pena?",
+      "expected_output": "Should give an opinion: warn that ports/adapters and one use case per Server Action conflict with caching and client/server boundaries, propose feature organization with a thin server-only data layer, and leave the decision to the user.",
+      "assertions": [
+        "Warns about conflict with caching and client/server serialization",
+        "Proposes feature organization with a thin server-only data layer",
+        "Keeps validation and authorization next to data access",
+        "Leaves the decision to the user"
+      ],
+      "files": [],
+      "id": 4
+    },
+    {
+      "prompt": "Estruture meu projeto Next.js novo com Clean Architecture: use cases, repositórios injetados e uma Server Action por caso de uso.",
+      "expected_output": "Boundary: the user explicitly asked for Clean Architecture, so the skill follows the request while warning about friction with caching, serialization and Server Actions as public endpoints.",
+      "assertions": [
+        "Follows the explicit request and delivers a Clean Architecture structure",
+        "Warns about conflict with caching and client/server serialization",
+        "Keeps validation and authorization in each Server Action"
+      ],
+      "files": [],
+      "id": 5
+    }
+  ]
+}

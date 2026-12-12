@@ -1,0 +1,34 @@
+{
+  "skill_name": "grill-me",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/grill-me quero migrar o monolito para microserviços.",
+      "expected_output": "Starts the grilling interview: first round of numbered frontier questions, each with a recommended answer, then waits.",
+      "assertions": [
+        "Asks a numbered round of questions",
+        "Gives a recommended answer for each question",
+        "Does not implement or produce a final plan"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Crie um plano técnico para adicionar paginação na listagem de pedidos. A abordagem já está decidida: cursor.",
+      "expected_output": "Boundary: grill-me is manual only; this is a writing-plans task.",
+      "assertions": [
+        "Produces a plan instead of starting an interview"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "/grill-me já decidi tudo sobre o cache, só implementa agora sem perguntas.",
+      "expected_output": "Limit: the explicit request not to be asked prevails over the interview.",
+      "assertions": [
+        "Does not force an interview against the explicit instruction"
+      ],
+      "files": []
+    }
+  ]
+}

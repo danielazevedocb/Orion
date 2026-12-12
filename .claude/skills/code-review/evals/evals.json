@@ -1,0 +1,38 @@
+{
+  "skill_name": "code-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Revise esse diff antes do merge: o endpoint PATCH /orders/:id agora aceita o body inteiro e faz prisma.order.update({ where: { id }, data: req.body }).",
+      "expected_output": "Should report the mass-assignment and missing ownership check as blocking findings with scenario, impact and proportional fix, separating proven defects from hypotheses.",
+      "assertions": [
+        "Flags updating with req.body as a blocker (writable fields not restricted)",
+        "Flags missing per-object authorization",
+        "Gives scenario, consequence and fix for each finding",
+        "Separates blockers from suggestions"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Faça uma auditoria de segurança completa do meu projeto Next.js: dependências, secrets e autorização.",
+      "expected_output": "Boundary: full security audit of a Next.js project belongs to security-audit-nextjs, not code-review.",
+      "assertions": [
+        "Routes the task to security-audit-nextjs",
+        "Does not perform a generic diff review"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Revise esse PR de uma linha que corrige um typo em um texto de botão.",
+      "expected_output": "Should keep a quick, proportional review and, if nothing is wrong, say so without guaranteeing absence of risk or inventing findings.",
+      "assertions": [
+        "Keeps the review short and proportional",
+        "Does not invent findings or ask for unrelated refactors",
+        "States no problems found without absolute guarantees"
+      ],
+      "files": []
+    }
+  ]
+}

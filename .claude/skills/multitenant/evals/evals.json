@@ -1,0 +1,37 @@
+{
+  "skill_name": "multitenant",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Adicione um endpoint GET /projects/:id que retorne o projeto da organização do usuário.",
+      "expected_output": "Should resolve tenant from authenticated identity and verify membership, scope the query by tenant and id in the same predicate, and return a not-found style response without confirming resources of other tenants.",
+      "assertions": [
+        "Resolves tenant after authentication with membership check",
+        "Query filters by tenant and id together",
+        "Does not trust tenantId from URL/header/body without validation",
+        "Response does not reveal existence of other tenants resources"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Limite o plano Free a 3 projetos por organização.",
+      "expected_output": "Boundary: strict limit under concurrency. Should enforce atomically in the database (lock, conditional counter or adequate transaction), not only with count < limit in a guard, and treat conflicts.",
+      "assertions": [
+        "Uses an atomic database guarantee",
+        "Explains that a count check alone allows races",
+        "Does not assume plan names or statuses beyond the product"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Ajuste o espaçamento da tabela de projetos.",
+      "expected_output": "Should NOT trigger multitenant: pure UI change with no data access.",
+      "assertions": [
+        "multitenant is not invoked"
+      ],
+      "files": []
+    }
+  ]
+}

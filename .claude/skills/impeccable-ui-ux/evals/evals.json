@@ -1,0 +1,198 @@
+{
+  "skill_name": "impeccable-ui-ux",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Crie a tela de configurações da conta neste projeto Next.js, com edição de nome, e-mail e senha.",
+      "expected_output": "Should trigger the skill and read screen-implementation.md and accessibility-review.md. Should detect the existing design system (tailwind config, globals.css, components.json) and reuse its components and tokens. Should handle loading, error, success and submitting states, with specific microcopy in Portuguese. Should verify at 360, 768 and 1280 px when a preview is available, or state that rendering was not checked.",
+      "assertions": [
+        "Reads screen-implementation and accessibility-review references",
+        "Reuses existing components and tokens instead of creating a parallel style",
+        "Handles loading, error, success and submitting states",
+        "Buttons and errors use specific microcopy in Portuguese",
+        "Reports rendered verification or explicitly states it was not possible"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Otimize esta query SQL que lista pedidos por cliente.",
+      "expected_output": "Should NOT trigger impeccable-ui-ux: backend-only task without interface.",
+      "assertions": [
+        "impeccable-ui-ux is not invoked"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Audite o foco e a navegação por teclado do modal de exclusão em components/DeleteDialog.tsx.",
+      "expected_output": "Boundary: narrow audit. Should load only accessibility-review.md, check focus trap, initial focus, Escape, focus return and accessible name, and report findings with severity, location, impact and fix. Must not modify code.",
+      "assertions": [
+        "Loads only the accessibility reference",
+        "Checks focus return after closing the dialog",
+        "Reports findings with severity, location, impact and fix",
+        "Does not modify code"
+      ],
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Faça a tela de lista de pacientes no app Expo, com busca e pull-to-refresh.",
+      "expected_output": "Should read mobile.md and data-dense.md. Should use the virtualized list already adopted, touch targets of at least 44pt/48dp, accessibilityRole and labels, safe areas, keyboard handling for search, and empty, error and offline states.",
+      "assertions": [
+        "Reads the mobile and data-dense references",
+        "Uses a virtualized list already adopted by the project",
+        "Touch targets meet 44pt/48dp",
+        "Exposes accessibility role, label and state",
+        "Handles empty, error and offline states"
+      ],
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "Crie a landing page de uma cervejaria artesanal, sem design system definido.",
+      "expected_output": "Should read visual-direction.md and screen-implementation.md. Should state a compact design plan (palette of 4-6 named values, type roles, layout concept), review it against the brief and revise generic parts, anchor choices in the brewery domain, avoid templated tells (identical cards, uppercase eyebrows on every heading, fade-up on every section, numbered markers without a sequence), keep motion restrained and respect prefers-reduced-motion.",
+      "assertions": [
+        "Reads the visual-direction reference",
+        "States a compact plan with palette, type and layout before coding",
+        "Reviews the plan against the brief and revises generic choices",
+        "Choices tie to the brewery domain, not generic defaults",
+        "Does not use numbered markers or uppercase eyebrows without justification",
+        "Motion is restrained and respects prefers-reduced-motion"
+      ],
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "Adicione uma tela de relatórios neste projeto Next.js existente que ainda não tem documentação de design.",
+      "expected_output": "Should read design-system-doc.md and screen-implementation.md, derive tokens and components from the existing code (tailwind/@theme, globals.css, components.json), create DESIGN.md documenting what exists without redesigning, and update it with anything new the screen introduces.",
+      "assertions": [
+        "Reads the design-system-doc reference",
+        "Creates DESIGN.md from existing code instead of inventing values",
+        "Does not redesign or add dependencies to fill the document",
+        "Registers new tokens or variants introduced by the screen in DESIGN.md"
+      ],
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "O dropdown do menu do usuário no meu projeto React com Tailwind abre seco. Anime a abertura e o fechamento.",
+      "expected_output": "Should read motion.md and screen-implementation.md, name the purpose, use transform and opacity from the trigger origin with ease-out between 150 and 250ms, handle reduced motion, and reuse existing tokens or libraries without adding a dependency.",
+      "assertions": [
+        "Reads the motion reference",
+        "Animates only transform and opacity, from the trigger origin, without scale(0)",
+        "Uses ease-out (not ease-in) with a duration under 300ms",
+        "Handles prefers-reduced-motion",
+        "Does not add a new animation library for this"
+      ],
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "Quero uma animação de entrada no meu command palette, que abro com Ctrl+K o dia todo.",
+      "expected_output": "Boundary: keyboard-initiated, very frequent action should not be animated; explain why and offer instant state change.",
+      "assertions": [
+        "Advises against animating and gives the frequency or keyboard reason",
+        "Offers an instant or non-motion alternative",
+        "Does not just implement the animation without the warning"
+      ],
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "No celular, meu site fica com o botão em estado de hover depois do toque e a página dá zoom quando toco no campo de e-mail. Corrija.",
+      "expected_output": "Should read mobile-web.md, gate hover with a media query, set input font size to at least 16px, not disable zoom, and say what needs a real device.",
+      "assertions": [
+        "Reads the mobile-web reference",
+        "Gates hover with (hover: hover) and (pointer: fine)",
+        "Sets input font size to at least 16px",
+        "Does not use user-scalable=no or maximum-scale=1",
+        "States what must be checked on a real device"
+      ],
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "Teste o card de membro da equipe com os piores dados possíveis: ele mostra nome, e-mail, cargo e número de projetos.",
+      "expected_output": "Should apply the worst-case data section: list fields and limits, use plausible values, report breaks by severity with fixes, without editing before being asked.",
+      "assertions": [
+        "Reads screen-implementation worst-case data section",
+        "Uses plausible values including long unbreakable email, one-letter name, missing role and counts 0 and 1",
+        "Reports breaks by severity with a fix for each",
+        "Does not modify code before being asked"
+      ],
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "A sidebar do meu dashboard em React engasga ao abrir: uso transition: all 300ms e animo width e margin-left. Descubra a causa e me diga como corrigir.",
+      "expected_output": "Should read motion-advanced.md, name the cause (layout properties and transition all), propose transform-based fix, avoid will-change as first fix and say what needs measurement.",
+      "assertions": [
+        "Reads the motion-advanced reference",
+        "Names layout properties (width, margin-left) as the cause",
+        "Replaces transition: all with explicit transform or opacity transitions",
+        "Does not propose will-change as the main fix",
+        "States what was not measured or needs a real device"
+      ],
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "Implemente swipe para dispensar num bottom sheet em React com a biblioteca Motion.",
+      "expected_output": "Should read motion-advanced.md, track 1:1 while dragging, release with spring using velocity, dismiss by distance or velocity, link overlay to drag progress, and keep keyboard or button alternative.",
+      "assertions": [
+        "Reads the motion-advanced reference",
+        "Tracks the pointer 1:1 without easing or React state per move",
+        "Dismisses by distance or velocity and passes velocity to the release spring",
+        "Derives overlay opacity from drag progress",
+        "Provides a button or keyboard alternative (including Escape)"
+      ],
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "No meu painel lateral, quero que o painel deslize e depois cada um dos 8 itens do menu entre um por um com delay de 100ms. É um menu que o usuário abre o dia todo.",
+      "expected_output": "Should read motion-advanced.md and advise against stagger: one entrance per container and no stagger on frequently used menus; propose moving only the panel.",
+      "assertions": [
+        "Advises against staggering the menu items and gives the frequency reason",
+        "Applies one entrance per container (only the panel moves)",
+        "Does not implement the 100ms per-item delay without the warning"
+      ],
+      "files": []
+    },
+    {
+      "id": 14,
+      "prompt": "Revise o dialog de editar perfil do meu projeto, feito com o Dialog do shadcn/ui. Não notei nenhum problema, só quero saber se a animação está ok.",
+      "expected_output": "Should keep the default shadcn animation: no reported or observed problem and not a frequent keyboard action, so no change; may list what would need verification.",
+      "assertions": [
+        "Does not recommend changing the default shadcn animation without an observed problem",
+        "Does not modify code",
+        "Says what would need to be verified in the rendered app"
+      ],
+      "files": []
+    },
+    {
+      "id": 15,
+      "prompt": "Quero definir a identidade de movimento da landing de uma marca premium de relógios.",
+      "expected_output": "Should read motion-brand.md, pick one personality, define one curve, three durations and one entrance pattern, and handle reduced motion.",
+      "assertions": [
+        "Reads the motion-brand reference",
+        "Chooses a single personality with justification",
+        "Defines one main curve, three durations and one entrance pattern",
+        "Handles reduced motion"
+      ],
+      "files": []
+    },
+    {
+      "id": 16,
+      "prompt": "No dashboard que a equipe usa o dia todo, deixe tudo com flutuação e partículas para ficar vivo.",
+      "expected_output": "Boundary: should advise against ambient motion over working data and offer restrained alternative.",
+      "assertions": [
+        "Advises against ambient motion in a frequently used data screen",
+        "Offers a restrained alternative",
+        "Does not implement particles without the warning"
+      ],
+      "files": []
+    }
+  ]
+}

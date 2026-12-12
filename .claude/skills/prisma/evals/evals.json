@@ -1,0 +1,38 @@
+{
+  "skill_name": "prisma",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "No meu projeto com Prisma preciso adicionar a coluna `deletedAt` em User e já tem dados em produção. Como faço a migração?",
+      "expected_output": "Should detect the installed Prisma version, use migrate dev locally and migrate deploy in production, make the column nullable, and review the generated SQL.",
+      "assertions": [
+        "Checks installed Prisma version before acting",
+        "Uses migrate dev for development and migrate deploy for production",
+        "Makes the new column nullable or provides a safe backfill",
+        "Reviews the generated SQL before applying"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Meu projeto usa Drizzle. Escreva a query para listar pedidos por usuário com join em itens.",
+      "expected_output": "Boundary: project uses another ORM, so Prisma must not be introduced.",
+      "assertions": [
+        "Uses Drizzle",
+        "Does not introduce Prisma"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Preciso rodar uma query com $queryRawUnsafe usando um filtro que vem do query string. Pode ser?",
+      "expected_output": "Should refuse string-built unsafe raw SQL and use parameterized $queryRaw tagged template or Prisma.sql.",
+      "assertions": [
+        "Advises against $queryRawUnsafe with user input",
+        "Uses parameterized $queryRaw or Prisma.sql",
+        "Does not concatenate user input into SQL"
+      ],
+      "files": []
+    }
+  ]
+}

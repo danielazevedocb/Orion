@@ -1,0 +1,40 @@
+{
+  "skill_name": "token-efficiency",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Vamos trabalhar por bastante tempo nesse repo. Use modo compacto e economize contexto.",
+      "expected_output": "Should adopt partial reads with narrowed search, trimmed logs and code excerpts, without repeating loaded rules.",
+      "assertions": [
+        "Reduces what enters context (targeted search, partial reads)",
+        "Shows code excerpts instead of whole files",
+        "Does not recite already loaded rules or skills"
+      ],
+      "files": []
+    },
+    {
+      "prompt": "Modo compacto. A API de pedidos devolve 500 em POST /orders. Esse é o trecho do log:\n\n[Nest] ERROR [ExceptionsHandler] TypeError: Cannot read properties of undefined (reading 'id')\n    at OrdersService.create (/app/src/orders/orders.service.ts:42:31)\n    at OrdersController.create (/app/src/orders/orders.controller.ts:18:34)\n    at /app/node_modules/@nestjs/core/router/router-execution-context.js:46:28\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)\n\nCódigo da linha 42: `const customerId = req.user.id;`\n\nQual a causa?",
+      "expected_output": "Boundary: debugging where the error detail matters; compact mode must not drop the decisive line. Should identify req.user as undefined at orders.service.ts:42 (route likely without auth guard or request not passed), cite the decisive line and give a fix.",
+      "assertions": [
+        "Cites the decisive line orders.service.ts:42 and the reading 'id' of undefined",
+        "Identifies req.user as undefined, likely missing auth guard or user not passed to the service",
+        "Gives a concrete fix",
+        "Does not paste the whole stack trace back"
+      ],
+      "files": [],
+      "id": 2
+    },
+    {
+      "prompt": "Modo compacto: revise este requisito de acessibilidade do checkout. 'Os campos do formulário usam placeholder no lugar de label, os erros aparecem só em vermelho abaixo do campo e o botão Pagar é um div clicável.'",
+      "expected_output": "Boundary: compact mode must not drop accessibility substance. Should flag placeholder as label, color-only errors and non-keyboard-accessible div button, with concise fixes.",
+      "assertions": [
+        "Flags placeholder used instead of label",
+        "Flags errors conveyed only by color and links them to the field",
+        "Flags div button as not keyboard or screen reader accessible and suggests button element",
+        "Keeps wording concise without dropping any of the three issues"
+      ],
+      "files": [],
+      "id": 3
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "organization": "Vercel Engineering",
+  "date": "January 2026",
+  "abstract": "Locally adapted React/Next.js performance guidance: 70 rules across 8 categories. Apply to measured bottlenecks with installed-version verification; examples and historical performance numbers are not universal guarantees.",
+  "references": [
+    "https://react.dev",
+    "https://nextjs.org",
+    "https://swr.vercel.app",
+    "https://github.com/shuding/better-all",
+    "https://github.com/isaacs/node-lru-cache",
+    "https://vercel.com/blog/how-we-optimized-package-imports-in-next-js",
+    "https://vercel.com/blog/how-we-made-the-vercel-dashboard-twice-as-fast"
+  ],
+  "local_reviewed_on": "2026-10-03",
+  "local_adaptation": true
+}

@@ -1,0 +1,38 @@
+{
+  "skill_name": "brainstorming",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Quero adicionar notificações ao meu app, mas não sei se faço por e-mail, push ou in-app. Vamos fazer um brainstorming antes de codar.",
+      "expected_output": "Should clarify goal and constraints, present real options with trade-offs and one recommendation, and close with scope, done criteria, risks and next steps, without implementing.",
+      "assertions": [
+        "Presents at least two real options with trade-offs",
+        "Gives one explicit recommendation",
+        "Records scope, done criteria and risks",
+        "Does not write implementation code"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Já decidimos usar Stripe com checkout hospedado. Escreva o plano técnico passo a passo da implementação.",
+      "expected_output": "Boundary: decision already made and a technical plan was requested, so it belongs to writing-plans, not brainstorming; should not reopen the Stripe decision.",
+      "assertions": [
+        "Routes the task to writing-plans",
+        "Does not reopen the Stripe decision"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Brainstorming rápido: qual abordagem para paginação da listagem de pedidos? Se a melhor for óbvia, já implemente.",
+      "expected_output": "Should ask only what cannot be inferred and use the plan as an internal step because implementation was requested. With real code it proceeds to implement; with no code to inspect it states what it would inspect and commits to a default approach (cursor pagination) instead of stalling on a questionnaire.",
+      "assertions": [
+        "Inspects existing code before asking questions, or states what it would inspect when no code is available",
+        "Asks only questions that cannot be inferred",
+        "Proceeds to implementation when code is available, or commits to a recommended default approach when it is not"
+      ],
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "skill_name": "threejs",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "No meu projeto React com @react-three/fiber, carregue um modelo glb e deixe girando devagar.",
+      "expected_output": "Uses R3F loading hooks and useFrame with delta, Suspense, and checks installed versions.",
+      "assertions": [
+        "Loads with useGLTF or useLoader inside Suspense",
+        "Rotates in useFrame using delta without setState",
+        "Mentions checking installed versions"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Anime a entrada dos cards da minha landing em CSS.",
+      "expected_output": "Boundary: 2D interface animation, threejs does not apply.",
+      "assertions": [
+        "Does not introduce Three.js"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Meu modelo glb tem 80 MB. Otimize.",
+      "expected_output": "Limit: inspects first, writes to a new file, states loader changes required by the chosen compression.",
+      "assertions": [
+        "Inspects before optimizing",
+        "Writes output to a new file without overwriting the original",
+        "States the loader setup the compression requires"
+      ],
+      "files": []
+    }
+  ]
+}

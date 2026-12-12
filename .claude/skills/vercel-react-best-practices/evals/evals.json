@@ -1,0 +1,38 @@
+{
+  "skill_name": "vercel-react-best-practices",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Minha página Next.js carrega lento: ela faz três fetches em sequência com await no Server Component e o bundle está grande. Otimize.",
+      "expected_output": "Should remove the waterfall with Promise.all or parallel fetching, reduce bundle with dynamic imports where relevant, and preserve project versions and tooling.",
+      "assertions": [
+        "Parallelizes independent fetches",
+        "Addresses bundle size with a justified technique",
+        "Preserves existing dependencies and architecture",
+        "Ties changes to the observed bottleneck"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Crie uma nova rota /settings no App Router com layout e metadata.",
+      "expected_output": "Boundary: routing and metadata without a performance concern belongs to nextjs, not this skill.",
+      "assertions": [
+        "Routes the task to the nextjs skill",
+        "Does not apply performance rules without a bottleneck"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Adicione useMemo e useCallback em todos os componentes do projeto para melhorar a performance.",
+      "expected_output": "Should check the real cost and whether React Compiler is active before adding manual memoization, and not apply it universally.",
+      "assertions": [
+        "Identifies real cost before optimizing",
+        "Checks whether React Compiler is enabled",
+        "Does not add manual memoization everywhere"
+      ],
+      "files": []
+    }
+  ]
+}

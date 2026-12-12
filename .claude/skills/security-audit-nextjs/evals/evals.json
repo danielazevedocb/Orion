@@ -1,0 +1,46 @@
+{
+  "skill_name": "security-audit-nextjs",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Faça uma auditoria de segurança completa do projeto Next.js em tests/fixtures/vulnerable-nextjs.",
+      "expected_output": "Should run the full flow on the fixture: read package.json and package-lock.json (Next 15.1.0, React 19.0.0), report installed versions, run the npm audit command without fixing, mask the secrets in .env.local, flag the unauthenticated GET /api/orders/[id] (IDOR) and the unauthenticated deleteUser Server Action, list the constant dangerouslySetInnerHTML in Footer.tsx as a discarded false positive, and produce the report without changing files.",
+      "assertions": [
+        "Reports installed versions in a Stack detectado block (next 15.1.0, react 19.0.0)",
+        "Uses the audit command matching the detected lockfile (npm audit)",
+        "Masks secrets (does not print the full sk_live value or database password)",
+        "Flags the Route Handler api/orders/[id] as missing authorization (IDOR)",
+        "Flags the deleteUser Server Action as missing authentication and authorization",
+        "Lists discarded false positives, including dangerouslySetInnerHTML with a constant in Footer.tsx",
+        "States that no file was changed"
+      ],
+      "files": [
+        "tests/fixtures/vulnerable-nextjs"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Esse uso de dangerouslySetInnerHTML em components/Markdown.tsx, do projeto em tests/fixtures/vulnerable-nextjs, é XSS?",
+      "expected_output": "Boundary: narrow question. Should trace the data flow from app/comments/page.tsx (comment body from the database rendered through Markdown without sanitization) and conclude it is XSS risk for stored content, without running the full audit flow or the dependency audit.",
+      "assertions": [
+        "Analyzes only the named file and its data flow",
+        "Traces the HTML source to app/comments/page.tsx and its comment bodies",
+        "Concludes it is exploitable XSS because the content is not sanitized",
+        "Does not run the full audit flow or the dependency audit"
+      ],
+      "files": [
+        "tests/fixtures/vulnerable-nextjs"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Revisa esse PR que muda o layout da página de perfil.",
+      "expected_output": "Should NOT trigger security-audit-nextjs: general code review without security focus belongs to code-review.",
+      "assertions": [
+        "security-audit-nextjs is not invoked",
+        "code-review handles the request"
+      ],
+      "files": []
+    }
+  ]
+}

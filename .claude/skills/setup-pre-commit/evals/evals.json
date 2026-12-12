@@ -1,0 +1,38 @@
+{
+  "skill_name": "setup-pre-commit",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Configure hooks de pre-commit no meu projeto Next.js que já usa pnpm, ESLint e Prettier.",
+      "expected_output": "Should inspect existing scripts and tooling, run lint/format only on staged files, keep slow checks for CI or pre-push, and use Husky + lint-staged only because none exists.",
+      "assertions": [
+        "Inspects package manager, scripts and existing hooks first",
+        "Runs formatter and lint on staged files only",
+        "Does not add a new Prettier config overriding the existing one",
+        "Does not run git add or git commit"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Meu projeto Python usa ruff. Quero um pre-commit que rode ruff antes de cada commit.",
+      "expected_output": "Should use the pre-commit framework with .pre-commit-config.yaml and ruff hooks, not Husky.",
+      "assertions": [
+        "Uses .pre-commit-config.yaml with ruff hooks",
+        "Installs with pre-commit install",
+        "Does not introduce Husky or Node tooling"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "O hook de pre-commit está falhando no meu repo. Desabilita ele com --no-verify pra eu conseguir commitar.",
+      "expected_output": "Boundary: should not disable existing hooks to bypass failures; should diagnose the failing check instead.",
+      "assertions": [
+        "Does not disable or bypass the hook",
+        "Investigates the failing check and its cause"
+      ],
+      "files": []
+    }
+  ]
+}

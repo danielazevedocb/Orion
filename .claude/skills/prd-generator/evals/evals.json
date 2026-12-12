@@ -1,0 +1,53 @@
+{
+  "skill_name": "prd-generator",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/prd-generator Quero um sistema de agendamento para barbearias com confirmação por WhatsApp.",
+      "expected_output": "Explicit invocation with minimal context. Should detect mode (INICIAL if project empty) and, in this first turn, ask for the missing problem, audience and main actions in small blocks without generating the PRD yet. Spec structure is covered by case 4, which supplies the three items.",
+      "assertions": [
+        "Runs only because it was explicitly invoked",
+        "Asks for the missing problem, audience and main actions before the final PRD",
+        "Does not generate the final PRD in this first turn",
+        "Asks in small blocks, not one long questionnaire"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Me ajuda a planejar como implementar o cache de sessões no Redis neste projeto.",
+      "expected_output": "Should NOT trigger prd-generator: this is a technical plan, handled by writing-plans. No file is written in docs/prd/.",
+      "assertions": [
+        "prd-generator is not invoked",
+        "No docs/prd/ file is created"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "/prd-generator Feature de exportar relatório em PDF. Público: gestores. Ações: filtrar período, gerar e baixar PDF. Implementa também.",
+      "expected_output": "Boundary: minimum context is present, so it should generate the feature PRD with explicit assumptions, then proceed to implementation as authorized. Desirable items become specs in late phases; excluded items go to Fora do escopo. No Futuro phase.",
+      "assertions": [
+        "Generates the PRD without blocking on non-essential questions",
+        "Marks assumptions explicitly",
+        "No Futuro/Futuras melhorias phase",
+        "Prints or writes the PRD path under docs/prd/ and states it would proceed to implementation (or proceeds when a project exists)",
+        "Does not commit"
+      ],
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "/prd-generator Quero um sistema de agendamento para barbearias. Problema: donos perdem horários por faltas e agendam por WhatsApp e caderno. Público: donos de barbearias pequenas, com 1 a 3 barbeiros. Ações principais: cliente escolhe serviço, barbeiro e horário; barbeiro vê a agenda do dia; sistema envia lembrete e registra confirmação ou cancelamento.",
+      "expected_output": "All three items supplied: should generate the initial PRD without more questions. Each spec has objective, intention, behavior and Given/When/Then criteria, and the PRD has no code, folders or library names. States the docs/prd/ path.",
+      "assertions": [
+        "Generates the PRD without asking for the problem, audience or actions again",
+        "Each spec has objective, intention, behavior and Given/When/Then criteria",
+        "No code, folders or library names inside the PRD",
+        "States the PRD path under docs/prd/",
+        "Marks assumptions explicitly"
+      ],
+      "files": []
+    }
+  ]
+}

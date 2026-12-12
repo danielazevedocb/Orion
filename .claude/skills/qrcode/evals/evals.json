@@ -1,0 +1,38 @@
+{
+  "skill_name": "qrcode",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Gere um QR code em PNG no Node para o link de convite de um workspace, para o usuário baixar e imprimir.",
+      "expected_output": "Should use a stable authorized payload (token or ID, not secrets), keep a four-module quiet zone, set adequate error correction and size, and recommend testing with a real camera at final size.",
+      "assertions": [
+        "Keeps quiet zone of 4 modules",
+        "Payload is a stable authorized link without embedded secrets",
+        "Sets a size and error correction suited to printing",
+        "Recommends testing with a real camera at final size"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Crie um código de barras Code128 para o SKU do produto.",
+      "expected_output": "Boundary: barcodes are not QR codes; the qrcode skill does not apply.",
+      "assertions": [
+        "Does not apply QR-specific guidance",
+        "Treats the task as a 1D barcode"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Faça um QR code de ticket de evento. Pode deixar o endpoint de validação público para facilitar a leitura na portaria.",
+      "expected_output": "Should not treat the QR as authentication; validation must be authorized server-side and tickets must be single-use or revocable.",
+      "assertions": [
+        "Validates the ticket on the server",
+        "States that the QR code does not replace authentication",
+        "Handles reuse or revocation of the ticket"
+      ],
+      "files": []
+    }
+  ]
+}

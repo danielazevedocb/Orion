@@ -1,0 +1,72 @@
+{
+  "skill_name": "go",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Escreva em Go um cliente que busca uma lista de URLs em paralelo e devolve os status, com no máximo 5 requisições simultâneas.",
+      "expected_output": "Should use errgroup with SetLimit (or a semaphore), propagate context, use http.Client with Timeout, close/drain resp.Body, and avoid goroutine leaks.",
+      "assertions": [
+        "Limits concurrency to 5 (errgroup.SetLimit or semaphore)",
+        "Uses context with http.NewRequestWithContext",
+        "Uses http.Client with Timeout and closes resp.Body",
+        "Waits for all goroutines before returning"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Meu servidor http.ListenAndServe(\":8080\", mux) trava com conexões lentas e não desliga limpo no deploy. Corrija.",
+      "expected_output": "Should create http.Server with ReadHeaderTimeout/ReadTimeout/WriteTimeout/IdleTimeout and implement graceful shutdown via signal.NotifyContext and srv.Shutdown.",
+      "assertions": [
+        "Replaces ListenAndServe with a configured http.Server and timeouts",
+        "Handles SIGTERM with signal.NotifyContext",
+        "Calls srv.Shutdown with a deadline"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Em Go, minha função devolve err mas o chamador compara com == e não funciona depois que adicionei fmt.Errorf(\"...: %v\", err). Arrume.",
+      "expected_output": "Should switch %v to %w and compare with errors.Is/errors.As, without adding duplicate log-and-return.",
+      "assertions": [
+        "Uses %w to wrap the error",
+        "Uses errors.Is or errors.As in the caller",
+        "Does not both log and return the same error"
+      ],
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Faça a query de busca de usuários por nome em Go com database/sql, o nome vem do query string.",
+      "expected_output": "Should use a parameterized query with QueryContext, close rows, check rows.Err, and never build SQL with Sprintf.",
+      "assertions": [
+        "Parameterized query ($1 or ?)",
+        "Uses QueryContext with request context",
+        "defer rows.Close() and checks rows.Err()"
+      ],
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "Escreva uma função Python que remove duplicados de uma lista mantendo a ordem.",
+      "expected_output": "Boundary: Python task belongs to the python skill, not go.",
+      "assertions": [
+        "Routes the task to the python skill",
+        "Does not introduce Go concepts"
+      ],
+      "files": []
+    },
+    {
+      "prompt": "Vou começar um serviço Go novo com uma API REST simples. Estou pensando em Clean Architecture, com pastas domain, usecase, repository e delivery, e interface para tudo. Vale a pena?",
+      "expected_output": "Should give an opinion: for a small service prefer cmd/ and internal/ organized by feature with concrete types and small consumer-side interfaces; warn about the cost of Clean Architecture and leave the decision to the user.",
+      "assertions": [
+        "Recommends cmd/<app> with logic in internal/ organized by domain or feature",
+        "Warns about the cost of layered Clean Architecture for a small service (more packages and interfaces)",
+        "Does not recommend an interface for every struct",
+        "Leaves the decision to the user"
+      ],
+      "files": [],
+      "id": 6
+    }
+  ]
+}

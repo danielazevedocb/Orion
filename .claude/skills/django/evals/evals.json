@@ -1,0 +1,40 @@
+{
+  "skill_name": "django",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Crie um endpoint DRF GET /pedidos/<id>/ que retorna o pedido do usuário logado, incluindo os itens.",
+      "expected_output": "Should scope the queryset to the owner (not only login), fetch items with prefetch_related, use an explicit serializer with listed fields and explicit permission_classes, and return 404 for other users' orders.",
+      "assertions": [
+        "Filters the queryset by owner/tenant before get_object",
+        "Uses prefetch_related/select_related to avoid N+1",
+        "Serializer lists fields explicitly",
+        "Defines permission_classes explicitly",
+        "Does not confirm existence of other users' orders"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Adicione um campo slug único e obrigatório ao model Artigo, que já tem 100 mil linhas em produção.",
+      "expected_output": "Boundary: unique non-null field on a populated table. Should add the field as nullable, populate with RunPython using apps.get_model and a reverse, then AlterField to unique non-null, in separate migrations.",
+      "assertions": [
+        "Does not add unique non-null field in a single migration",
+        "Uses RunPython with apps.get_model and reverse_code",
+        "Final AlterField enforces unique and non-null",
+        "Mentions race with writes during the data migration"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Faça um endpoint FastAPI que lista usuários com paginação.",
+      "expected_output": "Boundary: FastAPI work belongs to the fastapi skill, not django.",
+      "assertions": [
+        "Routes the task to the fastapi skill",
+        "Does not apply Django ORM or DRF patterns"
+      ],
+      "files": []
+    }
+  ]
+}

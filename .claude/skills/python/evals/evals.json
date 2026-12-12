@@ -1,0 +1,50 @@
+{
+  "skill_name": "python",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Escreva uma função async em Python que baixa 50 URLs em paralelo e salva o resultado em disco.",
+      "expected_output": "Should use an async HTTP client with bounded concurrency (TaskGroup or semaphore) and timeouts, avoid blocking calls like requests inside async def, write files with pathlib/to_thread, and handle errors specifically.",
+      "assertions": [
+        "Does not call blocking I/O (requests, open in a hot loop) directly in async def",
+        "Bounds concurrency and sets timeouts",
+        "Uses pathlib and context managers",
+        "Catches specific exceptions, not bare except"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Este script usa pickle.loads em dados recebidos por um endpoint e yaml.load em arquivos enviados por usuários. Revise.",
+      "expected_output": "Should flag pickle.loads and yaml.load on untrusted data as unsafe deserialization and propose JSON/Pydantic and yaml.safe_load.",
+      "assertions": [
+        "Flags pickle.loads on untrusted input",
+        "Recommends yaml.safe_load",
+        "Suggests a validated format such as JSON with schema validation"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Crie um model Django Pedido com relação a Cliente e uma view que lista pedidos.",
+      "expected_output": "Boundary: Django-specific work belongs to the django skill, not python.",
+      "assertions": [
+        "Routes the task to the django skill",
+        "Does not limit itself to generic Python guidance"
+      ],
+      "files": []
+    },
+    {
+      "prompt": "Vou criar um projeto Python novo: uma biblioteca para publicar no PyPI. Como estruturo as pastas? Pode deixar o pacote direto na raiz?",
+      "expected_output": "Should recommend the src layout with pyproject.toml at the root and tests outside the package, explaining the benefit and the editable install requirement, and note the flat layout is acceptable only for simple apps or scripts.",
+      "assertions": [
+        "Recommends the src layout (src/<pacote>/)",
+        "Puts tests in tests/ outside the package and configuration in pyproject.toml",
+        "Explains the benefit (avoids importing the in-development copy by accident) or the editable install requirement",
+        "Does not introduce Django or FastAPI structure"
+      ],
+      "files": [],
+      "id": 4
+    }
+  ]
+}
