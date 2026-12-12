@@ -1,25 +1,31 @@
-"""Loop de tool calling contra um provedor compatível com a API da OpenAI."""
+"""Loop de tool calling, com streaming, para provedores compatíveis com a API da OpenAI."""
 
 import json
-import os
+import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
 
+import openai
 from dotenv import load_dotenv
 from openai import OpenAI
 
 from app.abrir_app import ESQUEMA, abrir_app
+from app.config import Perfil, eh_local, eh_nvidia, erro_na_url
+from app.segredos import obter_chave
 
-URL_PADRAO = "https://integrate.api.nvidia.com/v1"
-MODELO_PADRAO = "nvidia/nemotron-3.5-lightning-30b-a3b"
+log = logging.getLogger(__name__)
+
 LIMITE_PASSOS = 4
 
 INSTRUCOES = (
-    "Você é o Orion, um assistente de desktop para Windows. Responda em português, "
-    "de forma curta. Use a ferramenta abrir_app somente quando pedirem para abrir um "
-    "programa. Nunca diga que abriu algo sem ter usado a ferramenta."
+    "Você é o Orion, um assistente de desktop para Windows. Responda em português, de forma curta."
 )
+COM_FERRAMENTAS = (
+    " Use a ferramenta abrir_app somente quando pedirem para abrir um programa. "
+    "Nunca diga que abriu algo sem ter usado a ferramenta."
+)
+SEM_FERRAMENTAS = " Você não consegue abrir programas nem agir no computador; diga isso se pedirem."
 
 
 def carregar_env() -> None:
@@ -28,18 +34,103 @@ def carregar_env() -> None:
 
 
 class SemChave(Exception):
-    """A variável de ambiente NVIDIA_API_KEY não foi definida."""
+    """O perfil não tem chave salva."""
 
 
-def criar_cliente() -> OpenAI:
-    chave = os.environ.get("NVIDIA_API_KEY")
+class UrlInvalida(Exception):
+    """A URL do perfil não pode receber a chave."""
+
+
+def criar_cliente(perfil: Perfil, chave: str | None = None, timeout: float = 30.0) -> OpenAI:
+    if problema := erro_na_url(perfil.url):
+        raise UrlInvalida(problema)
+    chave = chave or obter_chave(perfil)[0]
+    if not chave and eh_local(perfil.url):
+        chave = "local"  # o cliente exige um valor; provedores locais ignoram
     if not chave:
         raise SemChave
-    return OpenAI(base_url=URL_PADRAO, api_key=chave, timeout=30.0, max_retries=0)
+    return OpenAI(base_url=perfil.url, api_key=chave, timeout=timeout, max_retries=0)
 
 
-def _sem_raciocinio(texto: str | None) -> str:
-    return re.sub(r"<think>.*?</think>", "", texto or "", flags=re.DOTALL).strip()
+def traduzir_erro(erro: Exception) -> str:
+    """Mensagem curta em português, sem detalhes internos."""
+    if isinstance(erro, SemChave):
+        return (
+            "Falta a chave da API deste perfil. Abra AJUSTES (Ctrl+,) e salve a chave, "
+            "ou use o modo COMANDO, que funciona sem ela."
+        )
+    if isinstance(erro, UrlInvalida):
+        return str(erro)
+    if isinstance(erro, openai.AuthenticationError):
+        return "A chave da API foi recusada. Confira em AJUSTES."
+    if isinstance(erro, openai.RateLimitError):
+        return "Limite de requisições atingido. Espere um pouco ou troque de perfil."
+    if isinstance(erro, openai.APIConnectionError):
+        return "Sem conexão com o provedor. Confira a internet e a URL."
+    if isinstance(erro, openai.APIStatusError):
+        if erro.status_code in (404, 410):
+            return "Modelo inexistente ou descontinuado. Confira o nome em AJUSTES."
+        return f"O provedor respondeu com erro {erro.status_code}."
+    if isinstance(erro, openai.APIError):
+        return "O provedor interrompeu a resposta. Tente de novo."
+    log.error("falha inesperada", exc_info=erro)
+    return "Algo deu errado. Veja os detalhes no terminal."
+
+
+def _parametros(perfil: Perfil, limite: int) -> dict:
+    """Só envia ajustes a quem os aceita; outros provedores ficam com os padrões."""
+    parametros: dict = {"model": perfil.modelo}
+    if eh_nvidia(perfil.url):
+        parametros.update(
+            temperature=0.2,
+            max_tokens=limite,
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+        )
+    return parametros
+
+
+def testar_conexao(perfil: Perfil, chave: str | None = None) -> None:
+    """Faz um pedido mínimo, que valida URL, chave e modelo. Lança exceção se falhar."""
+    cliente = criar_cliente(perfil, chave, timeout=15.0)
+    cliente.chat.completions.create(
+        messages=[{"role": "user", "content": "Responda apenas: ok"}], **_parametros(perfil, 8)
+    )
+
+
+class FiltroPensamento:
+    """Remove blocos <think>…</think> mesmo quando as marcas chegam partidas."""
+
+    def __init__(self) -> None:
+        self._pendente = ""
+        self._dentro = False
+
+    def alimentar(self, texto: str) -> str:
+        self._pendente += texto
+        visivel = ""
+        while True:
+            marca = "</think>" if self._dentro else "<think>"
+            posicao = self._pendente.find(marca)
+            if posicao < 0:
+                break
+            if not self._dentro:
+                visivel += self._pendente[:posicao]
+            self._pendente = self._pendente[posicao + len(marca) :]
+            self._dentro = not self._dentro
+
+        # Guarda o fim que ainda pode ser o começo de uma marca.
+        guardar = next(
+            (n for n in range(len(marca) - 1, 0, -1) if self._pendente.endswith(marca[:n])), 0
+        )
+        corte = len(self._pendente) - guardar
+        if not self._dentro:
+            visivel += self._pendente[:corte]
+        self._pendente = self._pendente[corte:]
+        return visivel
+
+    def final(self) -> str:
+        resto = "" if self._dentro else self._pendente
+        self._pendente = ""
+        return resto
 
 
 def _executar(nome: str, argumentos: str, abrir: Callable[[str], tuple[bool, str]]) -> str:
@@ -58,54 +149,80 @@ def _executar(nome: str, argumentos: str, abrir: Callable[[str], tuple[bool, str
 def conversar(
     cliente: OpenAI,
     historico: list[dict],
+    perfil: Perfil,
     abrir: Callable[[str], tuple[bool, str]] = abrir_app,
     ao_usar_ferramenta: Callable[[str, str], None] | None = None,
+    ao_receber_texto: Callable[[str], None] | None = None,
     cancelado: Callable[[], bool] = lambda: False,
 ) -> str:
-    """Devolve a resposta final do modelo, executando as ferramentas pedidas."""
-    mensagens = [{"role": "system", "content": INSTRUCOES}, *historico]
+    """Devolve a resposta final; os pedaços de texto são avisados enquanto chegam."""
+    ferramentas = perfil.suporta_ferramentas
+    instrucoes = INSTRUCOES + (COM_FERRAMENTAS if ferramentas else SEM_FERRAMENTAS)
+    mensagens = [{"role": "system", "content": instrucoes}, *historico]
 
     for _ in range(LIMITE_PASSOS):
-        resposta = cliente.chat.completions.create(
-            model=os.environ.get("ORION_MODELO", MODELO_PADRAO),
-            messages=mensagens,
-            tools=[ESQUEMA],
-            temperature=0.2,
-            max_tokens=1024,
-            extra_body={"chat_template_kwargs": {"enable_thinking": False}},
-        )
-        mensagem = resposta.choices[0].message
-        if cancelado():
-            return ""
-        if not mensagem.tool_calls:
-            return _sem_raciocinio(mensagem.content) or "O modelo não respondeu."
+        parametros = _parametros(perfil, 1024)
+        if ferramentas:
+            parametros["tools"] = [ESQUEMA]
+        filtro = FiltroPensamento()
+        texto = ""
+        chamadas: dict[int, dict] = {}
 
+        def receber(pedaco: str) -> None:
+            nonlocal texto
+            if pedaco:
+                texto += pedaco
+                if ao_receber_texto:
+                    ao_receber_texto(pedaco)
+
+        with cliente.chat.completions.create(
+            messages=mensagens, stream=True, **parametros
+        ) as fluxo:
+            for parte in fluxo:
+                if cancelado():
+                    return ""
+                if not parte.choices:
+                    continue
+                delta = parte.choices[0].delta
+                receber(filtro.alimentar(delta.content or ""))
+                for chamada in delta.tool_calls or []:
+                    atual = chamadas.setdefault(
+                        chamada.index, {"id": "", "nome": "", "argumentos": ""}
+                    )
+                    atual["id"] = chamada.id or atual["id"]
+                    if chamada.function:
+                        atual["nome"] = chamada.function.name or atual["nome"]
+                        atual["argumentos"] += chamada.function.arguments or ""
+        receber(filtro.final())
+
+        # Um perfil sem ferramentas nunca executa uma chamada, mesmo que o modelo a invente.
+        if not chamadas or not ferramentas:
+            return texto.strip() or "O modelo não respondeu."
+
+        for indice, chamada in chamadas.items():
+            chamada["id"] = chamada["id"] or f"chamada_{indice}"
         mensagens.append(
             {
                 "role": "assistant",
-                "content": mensagem.content or "",
+                "content": re.sub(r"\s+$", "", texto),
                 "tool_calls": [
                     {
-                        "id": chamada.id,
+                        "id": c["id"],
                         "type": "function",
-                        "function": {
-                            "name": chamada.function.name,
-                            "arguments": chamada.function.arguments,
-                        },
+                        "function": {"name": c["nome"], "arguments": c["argumentos"]},
                     }
-                    for chamada in mensagem.tool_calls
+                    for c in chamadas.values()
                 ],
             }
         )
-        for chamada in mensagem.tool_calls:
-            nome, argumentos = chamada.function.name, chamada.function.arguments
+        for chamada in chamadas.values():
             if ao_usar_ferramenta:
-                ao_usar_ferramenta(nome, argumentos)
+                ao_usar_ferramenta(chamada["nome"], chamada["argumentos"])
             mensagens.append(
                 {
                     "role": "tool",
-                    "tool_call_id": chamada.id,
-                    "content": _executar(nome, argumentos, abrir),
+                    "tool_call_id": chamada["id"],
+                    "content": _executar(chamada["nome"], chamada["argumentos"], abrir),
                 }
             )
 

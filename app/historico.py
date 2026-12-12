@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -26,6 +27,7 @@ class Historico(PainelVidro):
         super().__init__("Histórico")
         self.mensagens: list[dict] = []
         self._bloqueado = False
+        self._parcial: QListWidgetItem | None = None
 
         self.alternar = QPushButton()
         self.alternar.setCheckable(True)
@@ -45,6 +47,8 @@ class Historico(PainelVidro):
         self.lista = QListWidget()
         self.lista.setAccessibleName("Histórico da conversa")
         self.lista.setWordWrap(True)
+        # Por pixel: uma resposta mais alta que a lista continua legível até o fim.
+        self.lista.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.lista.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.lista.itemActivated.connect(lambda _: self._pedir_edicao())
@@ -67,15 +71,25 @@ class Historico(PainelVidro):
         self._abrir(False)
         self._atualizar_botoes()
 
-    def adicionar(self, papel: str, texto: str, erro: bool = False) -> None:
-        self.mensagens.append({"role": papel, "content": texto, "erro": erro})
+    def adicionar(self, papel: str, texto: str, enviar: bool = True) -> None:
+        """Com enviar=False a mensagem aparece, mas não vai ao modelo (avisos e comandos)."""
+        self.mensagens.append({"role": papel, "content": texto, "enviar": enviar})
         self._redesenhar(len(self.mensagens) - 1)
         self.alternar.setChecked(True)
 
     def para_llm(self) -> list[dict]:
-        """Cópias só com os campos da API; avisos de erro não são enviados."""
-        validas = [m for m in self.mensagens if not m["erro"]]
+        """Cópias só com os campos da API."""
+        validas = [m for m in self.mensagens if m["enviar"]]
         return [{"role": m["role"], "content": m["content"]} for m in validas[-LIMITE_CONTEXTO:]]
+
+    def mostrar_parcial(self, texto: str) -> None:
+        """Resposta que ainda está chegando; só entra na lista de mensagens ao terminar."""
+        if self._parcial is None:
+            self._parcial = QListWidgetItem()
+            self.lista.addItem(self._parcial)
+            self.alternar.setChecked(True)
+        self._parcial.setText(f"{AUTORES['assistant']}: {texto}")
+        self.lista.scrollToBottom()
 
     def editar(self, indice: int, texto: str) -> None:
         if self._bloqueado or not texto.strip():
@@ -102,6 +116,7 @@ class Historico(PainelVidro):
 
     def _redesenhar(self, selecionada: int) -> None:
         self.lista.clear()
+        self._parcial = None
         self.lista.addItems([f"{AUTORES[m['role']]}: {m['content']}" for m in self.mensagens])
         self.lista.setCurrentRow(selecionada)
         self.lista.scrollToBottom()

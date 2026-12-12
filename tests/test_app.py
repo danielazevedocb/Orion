@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 from app import abrir_app as ferramenta
 from app import janela as modulo_janela
 from app import llm
+from app.config import Perfil
 from app.janela import Janela, comando_direto
 
 
@@ -66,41 +67,71 @@ def test_comando_direto(texto, esperado):
     assert comando_direto(texto) == esperado
 
 
-def _resposta(conteudo=None, chamadas=None):
-    mensagem = SimpleNamespace(content=conteudo, tool_calls=chamadas)
-    return SimpleNamespace(choices=[SimpleNamespace(message=mensagem)])
+PERFIL = Perfil("rapido")
 
 
-def _chamada(argumentos, nome="abrir_app"):
+def _parte(conteudo=None, chamadas=None):
+    delta = SimpleNamespace(content=conteudo, tool_calls=chamadas)
+    return SimpleNamespace(choices=[SimpleNamespace(delta=delta)])
+
+
+def _chamada(argumentos, nome="abrir_app", indice=0, identificador="c1"):
     funcao = SimpleNamespace(name=nome, arguments=argumentos)
-    return SimpleNamespace(id="c1", function=funcao)
+    return SimpleNamespace(index=indice, id=identificador, function=funcao)
+
+
+def _pede(*chamadas):
+    return [_parte(chamadas=list(chamadas))]
+
+
+def _diz(*pedacos):
+    return [_parte(p) for p in pedacos]
+
+
+class Fluxo(list):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return None
 
 
 class ClienteFalso:
     def __init__(self, *respostas):
         self.respostas = list(respostas)
         self.pedidos = []
+        self.parametros = []
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._criar))
 
     def _criar(self, **parametros):
+        self.parametros.append(parametros)
         self.pedidos.append(list(parametros["messages"]))
-        return self.respostas.pop(0) if len(self.respostas) > 1 else self.respostas[0]
+        resposta = self.respostas.pop(0) if len(self.respostas) > 1 else self.respostas[0]
+        return Fluxo(resposta)
 
 
 def test_loop_executa_ferramenta_e_devolve_resultado():
     cliente = ClienteFalso(
-        _resposta(chamadas=[_chamada(json.dumps({"nome": "paint"}))]),
-        _resposta("<think>x</think>Pronto."),
+        # argumentos partidos em dois pedaços, como no streaming
+        _pede(_chamada('{"nome": ')) + _pede(_chamada('"paint"}', nome=None, identificador=None)),
+        _diz("<thi", "nk>x</th", "ink>Pron", "to."),
     )
-    nomes = []
+    nomes, pedacos = [], []
 
     def abrir(nome):
         nomes.append(nome)
         return True, "Abri paint."
 
-    texto = llm.conversar(cliente, [{"role": "user", "content": "abre"}], abrir=abrir)
+    texto = llm.conversar(
+        cliente,
+        [{"role": "user", "content": "abre"}],
+        PERFIL,
+        abrir=abrir,
+        ao_receber_texto=pedacos.append,
+    )
 
     assert texto == "Pronto."
+    assert "".join(pedacos) == "Pronto."
     assert nomes == ["paint"]
     assert cliente.pedidos[1][-1] == {
         "role": "tool",
@@ -114,44 +145,66 @@ def test_loop_executa_ferramenta_e_devolve_resultado():
     [
         _chamada("isto não é json"),
         _chamada("[]"),
-        _chamada('{"nome": 3}'),
+        _chamada(json.dumps({"nome": 3})),
         _chamada("{}", nome="apagar_tudo"),
     ],
 )
 def test_chamada_invalida_volta_como_erro(chamada):
-    cliente = ClienteFalso(_resposta(chamadas=[chamada]), _resposta("ok"))
+    cliente = ClienteFalso(_pede(chamada), _diz("ok"))
 
-    llm.conversar(cliente, [], abrir=pytest.fail)
+    llm.conversar(cliente, [], PERFIL, abrir=pytest.fail)
 
     assert cliente.pedidos[1][-1]["content"].startswith("Erro")
 
 
 def test_loop_tem_limite_de_passos():
-    cliente = ClienteFalso(_resposta(chamadas=[_chamada('{"nome": "paint"}')]))
+    cliente = ClienteFalso(_pede(_chamada('{"nome": "paint"}')))
 
-    texto = llm.conversar(cliente, [], abrir=lambda _: (True, "ok"))
+    texto = llm.conversar(cliente, [], PERFIL, abrir=lambda _: (True, "ok"))
 
     assert len(cliente.pedidos) == llm.LIMITE_PASSOS
     assert "limite" in texto
 
 
-def test_sem_chave(monkeypatch):
-    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+def test_perfil_sem_ferramentas_nao_as_envia_nem_executa():
+    cliente = ClienteFalso(_diz("oi") + _pede(_chamada('{"nome": "paint"}')))
 
+    texto = llm.conversar(
+        cliente, [], Perfil("rapido", suporta_ferramentas=False), abrir=pytest.fail
+    )
+
+    assert texto == "oi"
+    assert "tools" not in cliente.parametros[0]
+
+
+def test_ajustes_da_nvidia_nao_vao_a_outros_provedores():
+    cliente = ClienteFalso(_diz("oi"))
+
+    llm.conversar(cliente, [], Perfil("rapido", url="https://api.example.com/v1"))
+
+    assert "extra_body" not in cliente.parametros[0]
+    assert "temperature" not in cliente.parametros[0]
+
+
+def test_cancelamento_interrompe_o_fluxo():
+    cliente = ClienteFalso(_diz("a", "b"))
+
+    assert llm.conversar(cliente, [], PERFIL, cancelado=lambda: True) == ""
+
+
+def test_sem_chave():
     with pytest.raises(llm.SemChave):
-        llm.criar_cliente()
+        llm.criar_cliente(PERFIL)
 
 
 def test_resposta_do_worker_atualiza_a_janela_na_thread_principal(monkeypatch):
-    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance() or QApplication([])
     threads = []
     original = Janela._concluir
 
-    def espiar(janela, resposta, estado, erro=False):
+    def espiar(janela, resposta, estado, enviar=True):
         threads.append(QThread.currentThread() == app.thread())
-        original(janela, resposta, estado, erro)
+        original(janela, resposta, estado, enviar)
 
     monkeypatch.setattr(Janela, "_concluir", espiar)
     janela = Janela()
@@ -171,7 +224,6 @@ def test_resposta_do_worker_atualiza_a_janela_na_thread_principal(monkeypatch):
 @pytest.fixture
 def janela_falsa(monkeypatch):
     """Janela sem rede: registra o que seria enviado ao modelo."""
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance() or QApplication([])
     enviados: list[list[dict]] = []
 
@@ -179,7 +231,7 @@ def janela_falsa(monkeypatch):
         enviados.append(historico)
         return f"resposta {len(enviados)}"
 
-    monkeypatch.setattr(modulo_janela, "criar_cliente", lambda: None)
+    monkeypatch.setattr(modulo_janela, "criar_cliente", lambda perfil: None)
     monkeypatch.setattr(modulo_janela, "conversar", conversar)
     janela = Janela()
 
@@ -216,6 +268,7 @@ def test_modo_comando_nunca_chama_o_modelo(janela_falsa, monkeypatch):
 
     assert abertos == ["calculadora"]
     assert enviados == []
+    assert [m["content"] for m in janela.historico.para_llm()] == ["abrir calculadora", "Abri."]
 
 
 def test_edicao_e_exclusao_mudam_o_que_vai_ao_modelo(janela_falsa):
@@ -235,7 +288,7 @@ def test_edicao_e_exclusao_mudam_o_que_vai_ao_modelo(janela_falsa):
 def test_avisos_de_erro_nao_vao_ao_modelo(janela_falsa):
     janela, _, _ = janela_falsa
     janela.historico.adicionar("user", "oi")
-    janela.historico.adicionar("assistant", "Falta a chave", erro=True)
+    janela.historico.adicionar("assistant", "Falta a chave", enviar=False)
 
     assert janela.historico.para_llm() == [{"role": "user", "content": "oi"}]
 

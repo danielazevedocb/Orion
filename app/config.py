@@ -1,0 +1,113 @@
+"""Perfis do LLM em %APPDATA%\\Orion\\config.json. As chaves nunca ficam neste arquivo."""
+
+import json
+import logging
+import os
+import tempfile
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+log = logging.getLogger(__name__)
+
+URL_NVIDIA = "https://integrate.api.nvidia.com/v1"
+MODELO_RAPIDO = "nvidia/nemotron-3.5-lightning-30b-a3b"
+SUGESTOES_DE_MODELO = (
+    MODELO_RAPIDO,
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3-ultra-550b-a55b",
+)
+NOMES_DE_PERFIL = {"rapido": "Rápido", "pesado": "Pesado"}
+_HOSTS_LOCAIS = {"localhost", "127.0.0.1", "::1"}
+
+
+@dataclass(frozen=True)
+class Perfil:
+    nome: str
+    url: str = URL_NVIDIA
+    modelo: str = MODELO_RAPIDO
+    suporta_ferramentas: bool = True
+
+
+@dataclass
+class Config:
+    perfis: dict[str, Perfil]
+    ativo: str = "rapido"
+
+    @property
+    def perfil_ativo(self) -> Perfil:
+        return self.perfis[self.ativo]
+
+
+def host(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower()
+
+
+def eh_local(url: str) -> bool:
+    return host(url) in _HOSTS_LOCAIS
+
+
+def eh_nvidia(url: str) -> bool:
+    return host(url) == host(URL_NVIDIA)
+
+
+def erro_na_url(url: str) -> str | None:
+    """A chave só pode viajar por HTTPS; HTTP fica restrito a este computador."""
+    try:
+        partes = urlsplit(url)
+        partes.port  # noqa: B018 (porta inválida lança ValueError)
+    except ValueError:
+        return "A URL não é válida."
+    if not partes.hostname or partes.scheme not in ("http", "https"):
+        return "Informe uma URL completa, começando com https://."
+    if partes.scheme == "http" and not eh_local(url):
+        return "Use https://. HTTP só é aceito para um provedor neste computador."
+    return None
+
+
+def padrao() -> Config:
+    return Config({nome: Perfil(nome) for nome in NOMES_DE_PERFIL})
+
+
+def caminho() -> Path:
+    base = os.environ.get("APPDATA") or Path.home()
+    return Path(base) / "Orion" / "config.json"
+
+
+def carregar() -> Config:
+    config = padrao()
+    try:
+        dados = json.loads(caminho().read_text(encoding="utf-8"))
+        for nome in NOMES_DE_PERFIL:
+            salvo = dados["perfis"][nome]
+            url, modelo = salvo["url"], salvo["modelo"]
+            ferramentas = salvo["suporta_ferramentas"]
+            if not (
+                isinstance(url, str) and isinstance(modelo, str) and isinstance(ferramentas, bool)
+            ):
+                raise TypeError(f"perfil {nome} com tipo inválido")
+            config.perfis[nome] = Perfil(nome, url, modelo, ferramentas)
+        if dados["ativo"] in NOMES_DE_PERFIL:
+            config.ativo = dados["ativo"]
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, KeyError, TypeError):
+        log.warning("config.json ilegível; usando os valores padrão", exc_info=True)
+        return padrao()
+    return config
+
+
+def salvar(config: Config) -> None:
+    destino = caminho()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    dados = {
+        "ativo": config.ativo,
+        "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},
+    }
+    descritor, temporario = tempfile.mkstemp(dir=destino.parent, suffix=".tmp")
+    try:
+        with os.fdopen(descritor, "w", encoding="utf-8") as arquivo:
+            json.dump(dados, arquivo, ensure_ascii=False, indent=2)
+        os.replace(temporario, destino)
+    finally:
+        Path(temporario).unlink(missing_ok=True)

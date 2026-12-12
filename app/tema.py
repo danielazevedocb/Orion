@@ -70,6 +70,21 @@ QLabel#apoio {{ color: {TEXTO_SECUNDARIO}; font-size: 11px; }}
 QTextEdit, QPlainTextEdit {{ background: {painel}; border: 1px solid {borda};
     border-radius: 12px; padding: 8px; }}
 QTextEdit:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
+QLineEdit, QComboBox {{ background: {painel}; border: 1px solid {borda}; border-radius: 6px;
+    padding: 6px; }}
+QLineEdit:focus, QComboBox:focus {{ border-color: {ACCENT}; }}
+QComboBox QAbstractItemView {{ background: {BG_BASE}; color: {TEXTO}; }}
+QGroupBox {{ border: 1px solid {borda}; border-radius: 10px; margin-top: 10px; padding-top: 8px;
+    color: {ACCENT}; }}
+QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; }}
+QTabWidget::pane {{ border: none; }}
+QTabBar::tab {{ background: {painel}; color: {ACCENT}; padding: 6px 18px;
+    border: 1px solid {borda}; }}
+QCheckBox:focus {{ color: {ACCENT_FORTE}; }}
+QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid {ACCENT};
+    border-radius: 3px; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; }}
+QLabel#aviso {{ color: {WARN}; font-size: 11px; }}
 QLabel#seta {{ color: {ACCENT}; font-size: 18px; }}
 
 QListWidget {{ background: transparent; border: 1px solid transparent; }}

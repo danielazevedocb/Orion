@@ -1,13 +1,16 @@
 """Mede o tool calling do modelo sem abrir nenhum programa.
 
-Uso: python -m app.avaliar (exige NVIDIA_API_KEY).
+Uso: python -m app.avaliar [rapido|pesado] [--modelo ID]
 """
 
+import argparse
 import sys
 import time
+from dataclasses import replace
 
 import openai
 
+from app import config
 from app.abrir_app import resolver_nome
 from app.llm import SemChave, carregar_env, conversar, criar_cliente
 
@@ -24,13 +27,22 @@ PEDIDOS = [
 
 
 def main() -> int:
+    analisador = argparse.ArgumentParser(description=__doc__)
+    analisador.add_argument("perfil", nargs="?", default="rapido", choices=config.NOMES_DE_PERFIL)
+    analisador.add_argument("--modelo", help="testa outro modelo sem mudar a configuração")
+    argumentos = analisador.parse_args()
+
     carregar_env()
+    perfil = config.carregar().perfis[argumentos.perfil]
+    if argumentos.modelo:
+        perfil = replace(perfil, modelo=argumentos.modelo)
     try:
-        cliente = criar_cliente()
+        cliente = criar_cliente(perfil)
     except SemChave:
-        print("Defina a variável NVIDIA_API_KEY antes de rodar.")
+        print("Salve a chave em AJUSTES ou defina NVIDIA_API_KEY antes de rodar.")
         return 2
 
+    print(f"Modelo: {perfil.modelo}")
     acertos = 0
     for texto, esperado in PEDIDOS:
         chamados: list[str] = []
@@ -41,7 +53,7 @@ def main() -> int:
 
         inicio = time.perf_counter()
         try:
-            conversar(cliente, [{"role": "user", "content": texto}], abrir=abrir)
+            conversar(cliente, [{"role": "user", "content": texto}], perfil, abrir=abrir)
         except openai.APIError as erro:
             print(f"FALHOU  {texto!r}: {type(erro).__name__}")
             continue

@@ -204,7 +204,7 @@ Violeta `#9B7BFF` (repositório GitHub), azul `#4D8DFF` (nota), cinza-azulado `#
 
 | # | Decisão | Resposta |
 |---|---|---|
-| 1 | Modelos da NVIDIA | Aceita a sugestão: **Rápido** = Nemotron 3.5 Lightning · **Pesado** = Nemotron 3 Super. Nome exato copiado de build.nvidia.com e testado quanto ao tool calling |
+| 1 | Modelos da NVIDIA | Aceita a sugestão: **Rápido** = Nemotron 3.5 Lightning · **Pesado** = Nemotron 3 Super. Nome exato copiado de build.nvidia.com e testado quanto ao tool calling. Pesado reaberto em 2026-12-12 (descontinuado): ver [v1, questões](01-ORION-v1.md#questoes-v1) |
 | 2 | LLM local | Sim, como opção. Hardware: **RTX 3060 com 8 GB de VRAM e 16 GB de RAM**. Serve para modelos pequenos quantizados; o perfil local fica como alternativa gratuita e offline |
 | 3 | Orçamento da API | **Por enquanto só modelos gratuitos** (NVIDIA e local). O app já nasce pronto para um modelo pago: basta trocar URL, chave e modelo; o painel de custos (RF-12) fica desligado até haver modelo pago |
 
@@ -228,3 +228,5 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Modelos iniciais: Nemotron 3.5 Lightning (Rápido) e Nemotron 3 Super (Pesado); só modelos gratuitos por ora, pronto para modelo pago |
 | 2026-12-12 | Hardware: RTX 3060 8 GB VRAM, 16 GB RAM; LLM local como perfil opcional |
 | 2026-12-12 | Chave em arquivo `.env` local (fora do git) apenas durante o desenvolvimento, até a fase 2; o destino final continua sendo o `keyring` |
+| 2026-12-12 | Chave no `keyring`, por perfil e por provedor, a partir da fase 2; `.env` fica só como reserva de desenvolvimento |
+| 2026-12-12 | Nemotron 3 Super descontinuado; modelo Pesado em aberto ([v1, questões](01-ORION-v1.md#questoes-v1)) |

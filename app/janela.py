@@ -1,12 +1,11 @@
 """Janela principal: cabeçalho, três colunas e barra de chat."""
 
 import logging
-import os
 import re
+import unicodedata
 
-import openai
 from PySide6.QtCore import QEvent, QPropertyAnimation, Qt, QThread, Signal, Slot
-from PySide6.QtGui import QColor, QKeyEvent, QPainter, QRadialGradient
+from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QPainter, QRadialGradient, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -19,16 +18,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app import config as configuracao
 from app import tema
 from app.abrir_app import APLICATIVOS, abrir_app, resolver_nome
 from app.cabeca import Cabeca
+from app.config import NOMES_DE_PERFIL, Perfil, eh_local
+from app.configuracoes import Configuracoes
 from app.historico import Historico
-from app.llm import SemChave, conversar, criar_cliente
+from app.llm import conversar, criar_cliente, traduzir_erro
 from app.paineis import PainelHora, PainelVidro, brilho, painel_sem_dados, painel_vazio
+from app.segredos import obter_chave
 
 log = logging.getLogger(__name__)
 
 PADRAO_COMANDO = re.compile(r"^\s*(?:abrir|abre|abra)\s+(.+)$", re.IGNORECASE)
+PADRAO_PERFIL = re.compile(
+    r"^(?:usa|use|usar|troca|troque|muda|mude|volta|volte|ativa|ative)(?: para)?"
+    r"(?: o| a)?(?: perfil)? (rapido|pesado)$"
+)
 LARGURA_LATERAL = 210
 ESTADOS = {
     "ocioso": ("● SISTEMA ONLINE", tema.OK, "Ocioso"),
@@ -43,40 +50,36 @@ def comando_direto(texto: str) -> str | None:
     return resolver_nome(achado.group(1)) if achado else None
 
 
+def comando_de_perfil(texto: str) -> str | None:
+    """Reconhece 'usa o pesado' ou 'volta para o rápido'."""
+    sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    achado = PADRAO_PERFIL.match(" ".join(sem_acento.lower().split()).strip(" .!"))
+    return achado.group(1) if achado else None
+
+
 class Pedido(QThread):
     respondeu = Signal(str)
     falhou = Signal(str)
+    recebeu = Signal(str)
     usou_ferramenta = Signal(str)
 
-    def __init__(self, historico: list[dict], parent: QWidget) -> None:
+    def __init__(self, historico: list[dict], perfil: Perfil, parent: QWidget) -> None:
         super().__init__(parent)
         self._historico = historico
+        self._perfil = perfil
 
     def run(self) -> None:
         try:
             resposta = conversar(
-                criar_cliente(),
+                criar_cliente(self._perfil),
                 self._historico,
+                perfil=self._perfil,
                 ao_usar_ferramenta=lambda nome, _: self.usou_ferramenta.emit(nome),
+                ao_receber_texto=self.recebeu.emit,
                 cancelado=self.isInterruptionRequested,
             )
-        except SemChave:
-            self.falhou.emit(
-                "Falta a chave da API. Preencha NVIDIA_API_KEY no arquivo .env e abra o "
-                "Orion de novo, ou use o modo COMANDO, que funciona sem ela."
-            )
-        except openai.AuthenticationError:
-            self.falhou.emit("A chave da API foi recusada. Confira a NVIDIA_API_KEY.")
-        except openai.RateLimitError:
-            self.falhou.emit("Limite de requisições atingido. Espere um pouco e tente de novo.")
-        except openai.APIConnectionError:
-            self.falhou.emit("Não consegui falar com o provedor. Confira a internet.")
-        except openai.APIStatusError as erro:
-            log.warning("provedor respondeu %s", erro.status_code)
-            self.falhou.emit(f"O provedor respondeu com erro {erro.status_code}.")
-        except Exception:
-            log.exception("falha inesperada no pedido")
-            self.falhou.emit("Algo deu errado. Veja os detalhes no terminal.")
+        except Exception as erro:  # toda falha vira mensagem na conversa
+            self.falhou.emit(traduzir_erro(erro))
         else:
             self.respondeu.emit(resposta)
 
@@ -101,6 +104,8 @@ class Janela(QWidget):
         self.setMinimumSize(1000, 640)
         self.setStyleSheet(tema.folha_de_estilo())
         self._pedido: Pedido | None = None
+        self._parcial = ""
+        self.config = configuracao.carregar()
 
         self.cabeca = Cabeca()
         self.historico = Historico(animar=not self.cabeca.reduzir_movimento)
@@ -111,6 +116,9 @@ class Janela(QWidget):
         layout.addWidget(self._criar_cabecalho())
         layout.addLayout(self._criar_colunas(), stretch=1)
         layout.addLayout(self._criar_barra_de_chat())
+
+        atalho = QShortcut(QKeySequence("Ctrl+,"), self)
+        atalho.activated.connect(self.abrir_ajustes)
 
         self._definir_estado("ocioso")
         self.entrada.setFocus()
@@ -147,15 +155,28 @@ class Janela(QWidget):
             botao.setCheckable(True)
             botao.setAccessibleName(f"Modo {botao.text().lower()}")
             self.modos.addButton(botao)
-        inicial = self.modo_agente if os.environ.get("NVIDIA_API_KEY") else self.modo_comando
-        inicial.setChecked(True)
+        perfil = self.config.perfil_ativo
+        pronto = eh_local(perfil.url) or obter_chave(perfil)[0]
+        (self.modo_agente if pronto else self.modo_comando).setChecked(True)
+
+        self.perfis = QButtonGroup(self)
+        self.botoes_de_perfil = {}
+        for nome, rotulo in NOMES_DE_PERFIL.items():
+            botao = QPushButton(rotulo.upper())
+            botao.setCheckable(True)
+            botao.setChecked(nome == self.config.ativo)
+            botao.setAccessibleName(f"Perfil {rotulo}")
+            botao.setToolTip(f"Usar o perfil {rotulo}")
+            botao.clicked.connect(lambda _, n=nome: self.mudar_perfil(n))
+            self.perfis.addButton(botao)
+            self.botoes_de_perfil[nome] = botao
 
         microfone = QPushButton("MICROFONE")
         microfone.setEnabled(False)
         microfone.setToolTip("A voz chega na v2")
-        ajustes = QPushButton("AJUSTES")
-        ajustes.setEnabled(False)
-        ajustes.setToolTip("A tela de configurações ainda não foi implementada")
+        self.ajustes = QPushButton("AJUSTES")
+        self.ajustes.setToolTip("Configurações (Ctrl+,)")
+        self.ajustes.clicked.connect(self.abrir_ajustes)
 
         linha = QHBoxLayout(cabecalho)
         linha.setContentsMargins(0, 0, 0, 6)
@@ -165,9 +186,12 @@ class Janela(QWidget):
         linha.addStretch()
         linha.addWidget(self.modo_comando)
         linha.addWidget(self.modo_agente)
+        linha.addSpacing(16)
+        for botao in self.botoes_de_perfil.values():
+            linha.addWidget(botao)
         linha.addStretch()
         linha.addWidget(microfone)
-        linha.addWidget(ajustes)
+        linha.addWidget(self.ajustes)
         return cabecalho
 
     def _criar_colunas(self) -> QHBoxLayout:
@@ -233,7 +257,8 @@ class Janela(QWidget):
         self.estado_agente.setText(descricao)
 
     def _ocupar(self, ocupado: bool) -> None:
-        for widget in (self.botao, self.modo_comando, self.modo_agente):
+        perfis = self.botoes_de_perfil.values()
+        for widget in (self.botao, self.modo_comando, self.modo_agente, self.ajustes, *perfis):
             widget.setEnabled(not ocupado)
         self.historico.bloquear(ocupado)
 
@@ -244,13 +269,21 @@ class Janela(QWidget):
         self.entrada.clear()
         self.historico.adicionar("user", texto)
 
+        if perfil := comando_de_perfil(texto):
+            self.historico.mensagens[-1]["enviar"] = False
+            self.mudar_perfil(perfil)
+            self._concluir(f"Perfil {NOMES_DE_PERFIL[perfil]} ativado.", "ocioso", False)
+            return
+
         if self.modo_comando.isChecked():
             self._executar_comando(texto)
             return
 
         self._definir_estado("pensando")
-        self._pedido = Pedido(self.historico.para_llm(), self)
+        self._parcial = ""
+        self._pedido = Pedido(self.historico.para_llm(), self.config.perfil_ativo, self)
         self._ocupar(True)
+        self._pedido.recebeu.connect(self._ao_receber)
         self._pedido.usou_ferramenta.connect(self._ao_usar_ferramenta)
         # Métodos (e não lambdas) garantem a execução na thread da janela.
         self._pedido.respondeu.connect(self._ao_responder)
@@ -258,20 +291,46 @@ class Janela(QWidget):
         self._pedido.finished.connect(self._liberar)
         self._pedido.start()
 
+    def mudar_perfil(self, nome: str) -> None:
+        if self._pedido is not None:
+            return
+        self.config.ativo = nome
+        self.botoes_de_perfil[nome].setChecked(True)
+        try:
+            configuracao.salvar(self.config)
+        except OSError:
+            log.warning("não foi possível salvar o perfil ativo", exc_info=True)
+
+    def abrir_ajustes(self) -> None:
+        if self._pedido is None:
+            dialogo = Configuracoes(self.config, self)
+            dialogo.exec()
+            dialogo.deleteLater()
+            self.entrada.setFocus()
+
     def _executar_comando(self, texto: str) -> None:
         app = comando_direto(texto)
+        # Comandos sem resposta útil ao modelo não viram turnos soltos no contexto.
         if app is None:
+            self.historico.mensagens[-1]["enviar"] = False
             disponiveis = ", ".join(APLICATIVOS)
             self._concluir(
-                f"No modo COMANDO eu entendo 'abrir <programa>': {disponiveis}.", "ocioso", True
+                f"No modo COMANDO eu entendo 'abrir <programa>': {disponiveis}.", "ocioso", False
             )
             return
         ok, mensagem = abrir_app(app)
+        self.historico.mensagens[-1]["enviar"] = ok
         self.cabeca.mostrar_ferramenta("abrir_app")
-        self._concluir(mensagem, "ocioso" if ok else "erro", not ok)
+        self._concluir(mensagem, "ocioso" if ok else "erro", ok)
+
+    @Slot(str)
+    def _ao_receber(self, pedaco: str) -> None:
+        self._parcial += pedaco
+        self.historico.mostrar_parcial(self._parcial)
 
     @Slot(str)
     def _ao_usar_ferramenta(self, nome: str) -> None:
+        self._parcial = ""  # o texto anterior à ferramenta não faz parte da resposta
         self.cabeca.mostrar_ferramenta(nome)
         self.estado_agente.setText(f"Executando {nome}")
 
@@ -281,10 +340,12 @@ class Janela(QWidget):
 
     @Slot(str)
     def _ao_falhar(self, mensagem: str) -> None:
-        self._concluir(mensagem, "erro", True)
+        if self._parcial:
+            self.historico.adicionar("assistant", self._parcial, enviar=False)
+        self._concluir(mensagem, "erro", False)
 
-    def _concluir(self, resposta: str, estado: str, erro: bool = False) -> None:
-        self.historico.adicionar("assistant", resposta, erro)
+    def _concluir(self, resposta: str, estado: str, enviar: bool = True) -> None:
+        self.historico.adicionar("assistant", resposta, enviar)
         self._definir_estado(estado)
 
     def _liberar(self) -> None:
