@@ -5,6 +5,17 @@ import pytest
 from keyring.backend import KeyringBackend
 from keyring.errors import PasswordDeleteError
 
+from app import janela
+from app.metricas import Gpu, Metricas
+
+
+class MonitorFalso:
+    def ler(self):
+        return Metricas(12.5, 33.0, 5 * 1024**3, 16 * 1024**3, Gpu(5, 1024**3, 8 * 1024**3, 40))
+
+    def fechar(self):
+        pass
+
 
 class CofreEmMemoria(KeyringBackend):
     priority = 1
@@ -32,5 +43,6 @@ def cofre(monkeypatch, tmp_path):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.setattr(janela, "Monitor", MonitorFalso)
     yield falso
     keyring.set_keyring(original)

@@ -1,6 +1,6 @@
 # Orion — memória do projeto
 
-Estado em 2026-12-12: v1 em desenvolvimento; fases 1 e 2 do roadmap concluídas. Detalhes nos documentos; aqui só o resumo.
+Estado em 2026-12-12: v1 em desenvolvimento; fases 1, 2 e 3 do roadmap concluídas. Detalhes nos documentos; aqui só o resumo.
 
 ## Decisões (2026-12-12)
 
@@ -17,7 +17,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-Fase 3: painéis de CPU, RAM e GPU ([v1, Roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
+Fase 4: habilidade, ação e ferramenta; arquivos e busca na web ([v1, Roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
 
 ## Pendências
 

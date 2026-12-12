@@ -20,6 +20,7 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Enter envia; Shift+Enter quebra linha.
 - O estado aparece em texto no cabeçalho, não só na cor da cabeça.
 - Com "Mostrar animações" desligado no Windows, a cabeça não gira, não varre e não orbita partículas.
+- Painéis Sistema e GPU: uma barra de 4 px por medida (`accent`; `warn` acima de 80%, `danger` acima de 95%), com o número ao lado; atualizam a cada 1 s e param com a janela minimizada.
 - Janela minimizada pausa a animação; em segundo plano, cai para 10 quadros por segundo.
 
 ## Microcopy
@@ -28,6 +29,6 @@ Português, tratamento por "você", mensagens curtas e sem jargão.
 
 ## Pendências
 
-- Painéis de Sistema, GPU, Linha do tempo e Notificações ainda sem dados.
+- Painéis de Linha do tempo e Notificações ainda sem dados; falta a opção de ocultar o painel de GPU.
 - Cartão de confirmação; abas Segurança e Aparência das configurações.
 - Recolher a coluna direita em abas abaixo de 1280 px; hoje a janela tem mínimo de 1000 × 640.

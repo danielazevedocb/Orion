@@ -92,6 +92,7 @@ orion/
 │   ├── janela.py        # v1  layout principal
 │   ├── cabeca.py        # v1  cabeça wireframe animada
 │   ├── paineis.py       # v1  painéis laterais
+│   ├── metricas.py      # v1  leitura de CPU, RAM e GPU
 │   ├── configuracoes.py # v1  tela de configurações
 │   └── tema.py          # v1  cores, fontes e QSS
 ├── core/
@@ -230,3 +231,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Chave em arquivo `.env` local (fora do git) apenas durante o desenvolvimento, até a fase 2; o destino final continua sendo o `keyring` |
 | 2026-12-12 | Chave no `keyring`, por perfil e por provedor, a partir da fase 2; `.env` fica só como reserva de desenvolvimento |
 | 2026-12-12 | Nemotron 3 Super descontinuado; Pesado = `nvidia/nemotron-3-ultra-550b-a55b` (8/8 no teste de tool calling) |
+| 2026-12-12 | Painéis: CPU e RAM pelo `psutil`. Sob carga, o Gerenciador de Tarefas marcou o tempo ocupado (46%, `psutil` 46,6%) e não o `% Processor Utility` (60,8%); GPU, VRAM e temperatura pelo NVML. O uso de GPU fica no NVML, mesmo diferindo do "GPU %" do Gerenciador de Tarefas (decisão do usuário); o critério do RF-07 foi ajustado |

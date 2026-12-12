@@ -17,7 +17,7 @@ No PowerShell, na pasta do projeto:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0
+.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 psutil==7.2.2 nvidia-ml-py==13.620.70
 ```
 
 Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python dele diretamente.
@@ -62,7 +62,7 @@ O hook de pre-commit roda `ruff check` e `ruff format`. Ele não roda os testes.
 
 | Caminho | Conteúdo |
 |---|---|
-| `app/` | Código do app: janela, painéis, histórico, configurações, cabeça animada, loop do LLM, ferramenta e fontes |
+| `app/` | Código do app: janela, painéis, leitura de CPU/RAM/GPU, histórico, configurações, cabeça animada, loop do LLM, ferramenta e fontes |
 | `tests/` | Testes com pytest |
 | `.docs/` | Planejamento das fases v1, v2 e v3 |
 | `DESIGN.md` | Base visual |

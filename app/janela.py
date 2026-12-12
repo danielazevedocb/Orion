@@ -4,7 +4,7 @@ import logging
 import re
 import unicodedata
 
-from PySide6.QtCore import QEvent, QPropertyAnimation, Qt, QThread, Signal, Slot
+from PySide6.QtCore import QEvent, QPropertyAnimation, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QPainter, QRadialGradient, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -26,7 +26,15 @@ from app.config import NOMES_DE_PERFIL, Perfil, eh_local
 from app.configuracoes import Configuracoes
 from app.historico import Historico
 from app.llm import conversar, criar_cliente, traduzir_erro
-from app.paineis import PainelHora, PainelVidro, brilho, painel_sem_dados, painel_vazio
+from app.metricas import Monitor
+from app.paineis import (
+    PainelGpu,
+    PainelHora,
+    PainelSistema,
+    PainelVidro,
+    brilho,
+    painel_vazio,
+)
 from app.segredos import obter_chave
 
 log = logging.getLogger(__name__)
@@ -120,6 +128,12 @@ class Janela(QWidget):
         atalho = QShortcut(QKeySequence("Ctrl+,"), self)
         atalho.activated.connect(self.abrir_ajustes)
 
+        self.monitor: Monitor | None = None
+        self.relogio_de_metricas = QTimer(self)
+        self.relogio_de_metricas.timeout.connect(self.atualizar_metricas)
+        # Iniciar o NVML leva cerca de meio segundo: a janela aparece antes.
+        QTimer.singleShot(0, self.iniciar_monitor)
+
         self._definir_estado("ocioso")
         self.entrada.setFocus()
 
@@ -202,8 +216,11 @@ class Janela(QWidget):
         esquerda = QVBoxLayout()
         esquerda.setSpacing(10)
         esquerda.addWidget(PainelHora())
-        esquerda.addWidget(painel_sem_dados("Sistema", "CPU —  RAM —"))
-        esquerda.addWidget(painel_sem_dados("GPU NVIDIA", "—"))
+        animar = not self.cabeca.reduzir_movimento
+        self.painel_sistema = PainelSistema(animar)
+        self.painel_gpu = PainelGpu(animar)
+        esquerda.addWidget(self.painel_sistema)
+        esquerda.addWidget(self.painel_gpu)
         esquerda.addWidget(agentes)
         esquerda.addStretch()
 
@@ -353,6 +370,18 @@ class Janela(QWidget):
         self._pedido = None
         self._ocupar(False)
 
+    def iniciar_monitor(self) -> None:
+        if self.monitor is None:
+            self.monitor = Monitor()
+            self.relogio_de_metricas.start(1000)
+
+    def atualizar_metricas(self) -> None:
+        if self.monitor is None:
+            return
+        metricas = self.monitor.ler()
+        self.painel_sistema.atualizar(metricas)
+        self.painel_gpu.atualizar(metricas)
+
     def paintEvent(self, evento) -> None:  # noqa: N802
         pintor = QPainter(self)
         fundo = QRadialGradient(self.rect().center(), max(self.width(), self.height()) * 0.7)
@@ -367,7 +396,10 @@ class Janela(QWidget):
             if self.isMinimized():
                 temporizador.stop()
                 self.pulso.pause()
+                self.relogio_de_metricas.stop()
             else:
+                if self.monitor is not None and not self.relogio_de_metricas.isActive():
+                    self.relogio_de_metricas.start(1000)
                 self.pulso.resume()
                 temporizador.start(
                     Cabeca.INTERVALO_MS
@@ -381,4 +413,8 @@ class Janela(QWidget):
             self.hide()
             self._pedido.requestInterruption()
             self._pedido.wait()  # limitado pelo timeout do cliente HTTP
+        self.relogio_de_metricas.stop()
+        if self.monitor is not None:
+            self.monitor.fechar()
+            self.monitor = None
         super().closeEvent(evento)

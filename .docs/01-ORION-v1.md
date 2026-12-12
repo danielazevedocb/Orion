@@ -135,7 +135,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | RF-02 Configuração | Trocar URL, chave e modelo na tela e passar no teste de conexão sem reiniciar o app |
 | RF-03 Agente | "Abre o Bloco de Notas" chama a ferramenta correta e abre o programa em até 3 s após a resposta do LLM |
 | RF-04 Ferramentas | Cada ferramenta tem teste isolado, nível de permissão e entrada no log |
-| RF-07 Painéis | CPU, RAM e GPU atualizam a cada 1 s com erro menor que 2 pontos percentuais em relação ao Gerenciador de Tarefas |
+| RF-07 Painéis | CPU, RAM e GPU atualizam a cada 1 s. CPU, RAM e VRAM com erro menor que 2 pontos percentuais em relação ao Gerenciador de Tarefas; uso de GPU igual ao do NVML (`nvidia-smi`), que pode divergir do Gerenciador |
 | RF-10 Permissões | Nenhuma ação de nível *Altera* ou *Irreversível* roda sem confirmação |
 | RF-11 Erros | Com a rede desligada, o app mostra o aviso em até 5 s e segue respondendo comandos locais |
 | RF-14 Modos | No modo Comando direto, "abrir Chrome" funciona com a internet desligada |
@@ -159,7 +159,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 |---|---|---|
 | 1 | Janela com cabeça animada e chat | ✔ concluída |
 | 2 | LLM da NVIDIA respondendo em texto e tela de configurações (perfis Rápido e Pesado) | ✔ concluída, com streaming e chave no `keyring` (antecipada da fase 5) |
-| 3 | Painéis de CPU, RAM e GPU | ○ não iniciada (há só a moldura sem dados) |
+| 3 | Painéis de CPU, RAM e GPU | ✔ concluída |
 | 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web | ◐ parcial: abrir apps e seletor Comando/Agente prontos |
 | 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ◐ parcial: chave no `keyring` (feita na fase 2), lista de programas permitidos e logs no terminal |
 
