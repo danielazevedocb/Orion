@@ -2,7 +2,7 @@
 
 Assistente desktop para Windows que entende pedidos em linguagem natural e executa ações no computador. Feito em Python e PySide6.
 
-**Status:** protótipo da v1. Ele tem a cabeça holográfica animada, o chat e a ferramenta de abrir aplicativos. O caminho com o LLM ainda não foi testado com uma chave real.
+**Status:** v1 em desenvolvimento. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável e a ferramenta de abrir aplicativos. O caminho com o LLM ainda não foi testado com uma chave real.
 
 ## Requisitos
 
@@ -28,7 +28,7 @@ Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python de
 .venv\Scripts\python -m app
 ```
 
-Sem chave, os comandos diretos já funcionam, por exemplo `abrir calculadora`. Programas permitidos: bloco de notas, calculadora, explorador de arquivos, paint e chrome.
+O cabeçalho tem dois modos. **COMANDO** funciona sem chave, com pedidos como `abrir calculadora`. **AGENTE** usa o modelo e exige a chave. O app abre em AGENTE quando há chave e em COMANDO quando não há. Programas permitidos: bloco de notas, calculadora, explorador de arquivos, paint e chrome.
 
 Para conversar com o modelo, copie `.env.example` para `.env` e preencha `NVIDIA_API_KEY`. O `.env` não vai para o git, mas guarda a chave em texto puro: use só em desenvolvimento e não o compartilhe.
 
@@ -65,7 +65,7 @@ O hook de pre-commit roda `ruff check` e `ruff format`. Ele não roda os testes.
 
 | Caminho | Conteúdo |
 |---|---|
-| `app/` | Código do protótipo: janela, cabeça animada, loop do LLM e ferramenta |
+| `app/` | Código do app: janela, painéis, histórico, cabeça animada, loop do LLM, ferramenta e fontes |
 | `tests/` | Testes com pytest |
 | `.docs/` | Planejamento das fases v1, v2 e v3 |
 | `DESIGN.md` | Base visual |

@@ -1,4 +1,11 @@
-"""Tokens visuais copiados de .docs/00-ORION-Indice.md, seção 8."""
+"""Tokens visuais de .docs/00-ORION-Indice.md, seção 8, fontes e folha de estilo."""
+
+import logging
+from pathlib import Path
+
+from PySide6.QtGui import QFontDatabase
+
+log = logging.getLogger(__name__)
 
 BG_BASE = "#02060C"
 BG_GRADIENTE_A = "#04101C"
@@ -13,26 +20,68 @@ WARN = "#FFC857"
 DANGER = "#FF5C6C"
 AZUL = "#4D8DFF"
 
-QSS = f"""
-QWidget {{ background: {BG_BASE}; color: {TEXTO}; font-family: "Segoe UI"; font-size: 13px; }}
-QLabel#logo {{ color: {ACCENT}; font-size: 22px; font-weight: 700; letter-spacing: 3px; }}
-QLabel#status {{ color: {TEXTO_SECUNDARIO}; font-size: 11px; letter-spacing: 2px; }}
-QPlainTextEdit, QTextEdit {{
-    background: rgba(8, 24, 38, 0.72);
-    border: 1px solid rgba(40, 200, 255, 0.35);
-    border-radius: 10px;
-    padding: 8px;
-}}
-QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {ACCENT}; }}
-QPushButton {{
-    background: rgba(8, 24, 38, 0.72);
-    color: {ACCENT};
-    border: 1px solid rgba(40, 200, 255, 0.35);
-    border-radius: 8px;
-    padding: 6px 18px;
-    letter-spacing: 1px;
-}}
+FONTE_TEXTO = "Segoe UI"
+FONTE_LOGO = FONTE_TEXTO
+FONTE_TITULO = FONTE_TEXTO
+
+_PASTA_FONTES = Path(__file__).resolve().parent / "fontes"
+_fontes_carregadas = False
+
+
+def _registrar(arquivo: str) -> str | None:
+    identificador = QFontDatabase.addApplicationFont(str(_PASTA_FONTES / arquivo))
+    if identificador == -1:
+        log.warning("fonte não carregada: %s; usando %s", arquivo, FONTE_TEXTO)
+        return None
+    return QFontDatabase.applicationFontFamilies(identificador)[0]
+
+
+def carregar_fontes() -> None:
+    """Registra Orbitron e Rajdhani. Exige um QApplication já criado."""
+    global FONTE_LOGO, FONTE_TITULO, _fontes_carregadas
+    if _fontes_carregadas:
+        return
+    FONTE_LOGO = _registrar("Orbitron.ttf") or FONTE_TEXTO
+    familias = [_registrar(f"Rajdhani-{peso}.ttf") for peso in ("Regular", "SemiBold", "Bold")]
+    FONTE_TITULO = familias[0] or FONTE_TEXTO
+    _fontes_carregadas = True
+
+
+def folha_de_estilo() -> str:
+    painel = "rgba(8, 24, 38, 0.72)"
+    borda = "rgba(40, 200, 255, 0.35)"
+    return f"""
+QWidget {{ color: {TEXTO}; font-family: "{FONTE_TEXTO}"; font-size: 13px; }}
+QDialog {{ background: {BG_BASE}; }}
+QToolTip {{ background: {BG_BASE}; color: {TEXTO}; border: 1px solid {borda}; }}
+
+QFrame#cabecalho {{ border: none; border-bottom: 1px solid {borda}; }}
+QLabel#logo {{ color: {ACCENT}; font-family: "{FONTE_LOGO}"; font-size: 22px;
+    font-weight: 700; letter-spacing: 3px; }}
+QLabel#status, QLabel#tituloPainel {{ color: {TEXTO_SECUNDARIO};
+    font-family: "{FONTE_TITULO}"; font-size: 12px; font-weight: 600; letter-spacing: 2px; }}
+
+QFrame#painel {{ background: {painel}; border: 1px solid {borda}; border-radius: 10px; }}
+QFrame#linha {{ background: {ACCENT_FRACO}; border: none; }}
+QLabel#valorGrande {{ color: {TEXTO}; font-family: "{FONTE_TITULO}"; font-size: 28px;
+    font-weight: 600; }}
+QLabel#apoio {{ color: {TEXTO_SECUNDARIO}; font-size: 11px; }}
+
+QTextEdit, QPlainTextEdit {{ background: {painel}; border: 1px solid {borda};
+    border-radius: 12px; padding: 8px; }}
+QTextEdit:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
+QLabel#seta {{ color: {ACCENT}; font-size: 18px; }}
+
+QListWidget {{ background: transparent; border: 1px solid transparent; }}
+QListWidget:focus {{ border-color: {ACCENT}; }}
+QListWidget::item {{ padding: 4px; }}
+QListWidget::item:selected {{ background: rgba(12, 36, 56, 0.82); color: {TEXTO}; }}
+
+QPushButton {{ background: {painel}; color: {ACCENT}; border: 1px solid {borda};
+    border-radius: 8px; padding: 5px 14px; font-family: "{FONTE_TITULO}";
+    font-weight: 600; letter-spacing: 1px; }}
 QPushButton:hover {{ background: rgba(12, 36, 56, 0.82); border-color: {ACCENT}; }}
+QPushButton:checked {{ color: {BG_BASE}; background: {ACCENT}; border-color: {ACCENT_FORTE}; }}
 QPushButton:focus {{ border: 2px solid {ACCENT_FORTE}; }}
-QPushButton:disabled {{ color: {ACCENT_FRACO}; }}
+QPushButton:disabled {{ color: {ACCENT_FRACO}; border-color: rgba(40, 200, 255, 0.15); }}
 """

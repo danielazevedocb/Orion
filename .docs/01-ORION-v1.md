@@ -155,17 +155,21 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 
 ## 5. Roadmap da v1
 
-| Fase | Entrega |
-|---|---|
-| 1 | Janela com cabeça animada e chat |
-| 2 | LLM da NVIDIA respondendo em texto e tela de configurações (perfis Rápido e Pesado) |
-| 3 | Painéis de CPU, RAM e GPU |
-| 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web |
-| 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente |
+| Fase | Entrega | Status |
+|---|---|---|
+| 1 | Janela com cabeça animada e chat | ✔ concluída |
+| 2 | LLM da NVIDIA respondendo em texto e tela de configurações (perfis Rápido e Pesado) | ◐ parcial: modelo Rápido responde (7/8 no teste de tool calling em 2026-12-12); faltam streaming, perfis e tela |
+| 3 | Painéis de CPU, RAM e GPU | ○ não iniciada (há só a moldura sem dados) |
+| 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web | ◐ parcial: abrir apps e seletor Comando/Agente prontos |
+| 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ◐ parcial: lista de programas permitidos e logs no terminal |
+
+Situação em 2026-12-12. Do RF-09, já é possível ver, editar, apagar e limpar o histórico; faltam o limite por tokens, o resumo automático e o filtro de dados sensíveis.
 
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
 **Antes da fase 1 (recomendado):** um protótipo descartável de 1 a 2 dias (cabeça + chat + 1 ferramenta) para validar o **tool calling com o modelo escolhido** e a **fluidez da animação em PySide6** (os dois maiores riscos técnicos).
+
+✔ Protótipo feito em 2026-12-12: animação a 62 fps e tool calling do `nvidia/nemotron-3.5-lightning-30b-a3b` com 7/8 acertos (`python -m app.avaliar`). O erro: ao pedir um programa fora da lista, o modelo abriu o explorador de arquivos em vez de recusar.
 
 ## 6. Riscos (v1)
 
@@ -228,7 +232,7 @@ Janela mínima de 1280 × 720, três colunas e uma barra inferior. Na v1 a colun
 
 - Colunas: esquerda ~20%, centro ~60%, direita ~20%. Margem externa de 12 px; espaço entre painéis de 10 px.
 - O palco central tem o título pequeno no topo e o halo (arcos) na base.
-- Uma **maquete** (imagem do layout) fica em `docs/mockup.png` e serve de comparação com a implementação.
+- Uma **maquete** (imagem do layout) fica em [`mockup.png`](mockup.png) e serve de comparação com a implementação.
 
 → **Evolui em:** a coluna direita ganha Clima e Calendário na [v2](02-ORION-v2.md#d-paineis).
 
@@ -375,19 +379,19 @@ QPushButton:hover { background: rgba(12, 36, 56, 0.82); border-color: #2DD9FF; }
 
 ## D11. Checklist visual da v1
 
-- [ ] Fundo escuro com gradiente radial e brilho ciano
-- [ ] Cabeçalho com logotipo, status, seletor de modo (Comando · Agente) e botões
-- [ ] Três colunas com painéis de vidro e título em caixa alta
-- [ ] Cabeça wireframe animada, halo na base e título do palco
+- [x] Fundo escuro com gradiente radial e brilho ciano
+- [x] Cabeçalho com logotipo, status, seletor de modo (Comando · Agente) e botões
+- [x] Três colunas com painéis de vidro e título em caixa alta
+- [x] Cabeça wireframe animada, halo na base e título do palco
 - [ ] Estados da cabeça (ocioso, pensando, executando, confirmação, erro)
 - [ ] Painéis de Hora, Sistema, GPU, Agentes, Linha do tempo e Notificações
-- [ ] Barra de chat inferior com botão Enviar
+- [x] Barra de chat inferior com botão Enviar
 - [ ] Cartão de confirmação com nível e selo de segredos ocultados
 - [ ] Tela de configurações (LLM, Segurança, Aparência), com exportar e importar
 - [ ] Assistente de primeira execução (4 passos)
 - [ ] Estados vazios e de erro em todos os painéis
 - [ ] Animação pausa em segundo plano; opção de reduzir animações
-- [ ] Maquete em `docs/mockup.png`
+- [x] Maquete em [`mockup.png`](mockup.png)
 
 ---
 

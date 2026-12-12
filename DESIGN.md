@@ -6,7 +6,9 @@ Assistente desktop para um único usuário: painel escuro em estilo HUD, com a c
 
 ## Stack de UI
 
-PySide6 6.12.1 (widgets, QSS e `QPainter`). Fonte: Segoe UI. Orbitron e Rajdhani ainda não estão embutidas no app.
+PySide6 6.12.1 (widgets, QSS e `QPainter`). Fontes embutidas em `app/fontes/` (licença OFL): Orbitron no logotipo; Rajdhani em títulos, valores e botões; Segoe UI no texto e no chat.
+
+Componentes: painel de vidro (`app/paineis.py`) e histórico recolhível (`app/historico.py`). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
 
 ## Tokens e componentes
 
@@ -14,7 +16,7 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 
 ## Acessibilidade e movimento
 
-- Foco visível na entrada, no histórico e no botão; Tab percorre os controles.
+- Foco visível na entrada, no histórico e nos botões; Tab percorre os controles.
 - Enter envia; Shift+Enter quebra linha.
 - O estado aparece em texto no cabeçalho, não só na cor da cabeça.
 - Com "Mostrar animações" desligado no Windows, a cabeça não gira, não varre e não orbita partículas.
@@ -26,6 +28,6 @@ Português, tratamento por "você", mensagens curtas e sem jargão.
 
 ## Pendências
 
-- Embutir Orbitron e Rajdhani.
-- Maquete em `docs/mockup.png`.
-- O protótipo não tem os painéis laterais nem o cartão de confirmação.
+- Painéis de Sistema, GPU, Linha do tempo e Notificações ainda sem dados.
+- Cartão de confirmação e tela de configurações.
+- Recolher a coluna direita em abas abaixo de 1280 px; hoje a janela tem mínimo de 1000 × 640.

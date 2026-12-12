@@ -8,6 +8,7 @@ from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication
 
 from app import abrir_app as ferramenta
+from app import janela as modulo_janela
 from app import llm
 from app.janela import Janela, comando_direto
 
@@ -148,12 +149,13 @@ def test_resposta_do_worker_atualiza_a_janela_na_thread_principal(monkeypatch):
     threads = []
     original = Janela._concluir
 
-    def espiar(janela, resposta, estado):
+    def espiar(janela, resposta, estado, erro=False):
         threads.append(QThread.currentThread() == app.thread())
-        original(janela, resposta, estado)
+        original(janela, resposta, estado, erro)
 
     monkeypatch.setattr(Janela, "_concluir", espiar)
     janela = Janela()
+    janela.modo_agente.setChecked(True)
     janela.entrada.setPlainText("olá")
     janela.enviar()
 
@@ -162,5 +164,106 @@ def test_resposta_do_worker_atualiza_a_janela_na_thread_principal(monkeypatch):
         app.processEvents()
 
     assert threads == [True]
-    assert "Falta a chave" in janela.conversa.toPlainText()
+    assert "Falta a chave" in janela.historico.mensagens[-1]["content"]
     janela.close()
+
+
+@pytest.fixture
+def janela_falsa(monkeypatch):
+    """Janela sem rede: registra o que seria enviado ao modelo."""
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    enviados: list[list[dict]] = []
+
+    def conversar(cliente, historico, **_):
+        enviados.append(historico)
+        return f"resposta {len(enviados)}"
+
+    monkeypatch.setattr(modulo_janela, "criar_cliente", lambda: None)
+    monkeypatch.setattr(modulo_janela, "conversar", conversar)
+    janela = Janela()
+
+    def enviar(texto):
+        janela.entrada.setPlainText(texto)
+        janela.enviar()
+        prazo = time.monotonic() + 10
+        while janela._pedido is not None and time.monotonic() < prazo:
+            app.processEvents()
+
+    yield janela, enviar, enviados
+    janela.close()
+
+
+def test_modo_agente_sempre_chama_o_modelo(janela_falsa):
+    janela, enviar, enviados = janela_falsa
+    janela.modo_agente.setChecked(True)
+
+    enviar("abrir calculadora")
+
+    assert enviados == [[{"role": "user", "content": "abrir calculadora"}]]
+
+
+def test_modo_comando_nunca_chama_o_modelo(janela_falsa, monkeypatch):
+    janela, enviar, enviados = janela_falsa
+    janela.modo_comando.setChecked(True)
+    abertos = []
+    monkeypatch.setattr(
+        modulo_janela, "abrir_app", lambda nome: (abertos.append(nome) or True, "Abri.")
+    )
+
+    enviar("abrir calculadora")
+    enviar("qual é a capital do Ceará?")
+
+    assert abertos == ["calculadora"]
+    assert enviados == []
+
+
+def test_edicao_e_exclusao_mudam_o_que_vai_ao_modelo(janela_falsa):
+    janela, enviar, enviados = janela_falsa
+    janela.modo_agente.setChecked(True)
+    enviar("primeira")
+    janela.historico.editar(0, "editada")
+    janela.historico.apagar(1)
+
+    enviar("segunda")
+
+    assert [m["content"] for m in enviados[-1]] == ["editada", "segunda"]
+    janela.historico.limpar()
+    assert janela.historico.para_llm() == []
+
+
+def test_avisos_de_erro_nao_vao_ao_modelo(janela_falsa):
+    janela, _, _ = janela_falsa
+    janela.historico.adicionar("user", "oi")
+    janela.historico.adicionar("assistant", "Falta a chave", erro=True)
+
+    assert janela.historico.para_llm() == [{"role": "user", "content": "oi"}]
+
+
+def test_historico_bloqueado_durante_pedido(janela_falsa):
+    janela, _, _ = janela_falsa
+    janela.historico.adicionar("user", "oi")
+    janela.historico.bloquear(True)
+
+    janela.historico.limpar()
+
+    assert len(janela.historico.mensagens) == 1
+
+
+def test_fontes_embutidas_carregam(janela_falsa):
+    from app import tema
+
+    assert tema.FONTE_LOGO == "Orbitron"
+    assert tema.FONTE_TITULO == "Rajdhani"
+
+
+def test_dialogos_do_historico_em_portugues(janela_falsa):
+    janela, _, _ = janela_falsa
+    janela.historico.adicionar("user", "oi")
+
+    limpeza, apagar = janela.historico._criar_dialogo_de_limpeza()
+    edicao = janela.historico._criar_dialogo_de_edicao("oi")
+
+    assert apagar.text() == "Apagar 1 mensagem"
+    assert limpeza.defaultButton().text() == "Cancelar"
+    assert (edicao.okButtonText(), edicao.cancelButtonText()) == ("Salvar", "Cancelar")

@@ -2,14 +2,14 @@
 
 **Navegação:** **Índice (este)** · [v1 · MVP](01-ORION-v1.md) · [v2](02-ORION-v2.md) · [v3](03-ORION-v3.md)
 
-> Assistente desktop para Windows · Stack: Python + PySide6 · Status: planejamento
+> Assistente desktop para Windows · Stack: Python + PySide6 · Status: v1 em desenvolvimento
 > Este arquivo guarda o que vale para **todas** as fases. Cada fase (v1, v2, v3) tem seu próprio arquivo, com requisitos (PRD) e interface (Design) juntos.
 
 ## 1. Onde estou? (mapa das fases)
 
 | Fase | Arquivo | Status | Entrega em uma linha | Depende de |
 |---|---|:-:|---|---|
-| **v1 · MVP** | [01-ORION-v1.md](01-ORION-v1.md) | ◐ em planejamento | Janela com cabeça animada e chat, LLM configurável, painéis de CPU/RAM/GPU, 3 ferramentas, modos Comando e Agente, permissões, segredos e logs | Este índice |
+| **v1 · MVP** | [01-ORION-v1.md](01-ORION-v1.md) | ◐ em desenvolvimento | Janela com cabeça animada e chat, LLM configurável, painéis de CPU/RAM/GPU, 3 ferramentas, modos Comando e Agente, permissões, segredos e logs | Este índice |
 | **v2** | [02-ORION-v2.md](02-ORION-v2.md) | ○ planejada | E-mails, reuniões, voz, Desk diário, Cérebro básico, cliente MCP e plugins | v1 |
 | **v3** | [03-ORION-v3.md](03-ORION-v3.md) | ○ planejada | Acesso remoto, chamados de suporte, PowerShell, mapa de projetos (local e GitHub), `.exe` instalável, temas e modo compacto | v1 e v2 |
 | **Futuro** | [03-ORION-v3.md](03-ORION-v3.md#futuro) | ○ ideia | Zoom semântico até o grafo de código de cada projeto | v3 |
@@ -227,3 +227,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Documentação dividida em **índice + v1 + v2 + v3** com referências cruzadas |
 | 2026-12-12 | Modelos iniciais: Nemotron 3.5 Lightning (Rápido) e Nemotron 3 Super (Pesado); só modelos gratuitos por ora, pronto para modelo pago |
 | 2026-12-12 | Hardware: RTX 3060 8 GB VRAM, 16 GB RAM; LLM local como perfil opcional |
+| 2026-12-12 | Chave em arquivo `.env` local (fora do git) apenas durante o desenvolvimento, até a fase 2; o destino final continua sendo o `keyring` |

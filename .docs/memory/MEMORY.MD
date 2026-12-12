@@ -1,6 +1,6 @@
 # Orion — memória do projeto
 
-Estado em 2026-12-12: planejamento. Fase atual: v1. Detalhes nos documentos; aqui só o resumo.
+Estado em 2026-12-12: v1 em desenvolvimento; fase 1 do roadmap concluída. Detalhes nos documentos; aqui só o resumo.
 
 ## Decisões (2026-12-12)
 
@@ -10,14 +10,14 @@ Estado em 2026-12-12: planejamento. Fase atual: v1. Detalhes nos documentos; aqu
 - Só modelos gratuitos por ora; o painel de custos (RF-12) fica desligado até haver modelo pago.
 - LLM local é perfil opcional (por exemplo, Ollama).
 - Hardware: RTX 3060 com 8 GB de VRAM e 16 GB de RAM; evitar LLM local e Whisper ao mesmo tempo.
-- Chaves no `keyring`, nunca em arquivo.
+- Chaves no `keyring`. Exceção só em desenvolvimento, até a fase 2: `.env` local, fora do git.
 - Uma ferramenta por vez, com teste isolado.
 
 Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisões).
 
 ## Próximo passo
 
-Protótipo descartável de 1 a 2 dias (cabeça + chat + 1 ferramenta) para validar o tool calling do modelo e a fluidez da animação em PySide6 ([v1, Roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
+Fase 2: tela de configurações, perfis, `keyring` e streaming. Tool calling do Rápido: 7/8 ([v1, Roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
 
 ## Pendências
 

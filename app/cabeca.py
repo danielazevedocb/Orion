@@ -2,11 +2,12 @@
 
 import ctypes
 import math
+import os
 import time
 from collections import deque
 
 from PySide6.QtCore import QElapsedTimer, QLineF, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
 from app import tema
@@ -131,7 +132,7 @@ class Cabeca(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setMinimumHeight(280)
+        self.setMinimumHeight(220)
         self.setAccessibleName("Cabeça holográfica do Orion")
         self.pontos, self.arestas = _criar_malha()
         self.tracos = _criar_tracos()
@@ -168,7 +169,8 @@ class Cabeca(QWidget):
         self.desenhar(pintor, self.agora())
         self._quadros.append(inicio)
         self._duracoes.append(time.perf_counter() - inicio)
-        self._desenhar_medidor(pintor)
+        if os.environ.get("ORION_FPS"):
+            self._desenhar_medidor(pintor)
         pintor.end()
 
     def desenhar(self, pintor: QPainter, t: float) -> None:
@@ -208,7 +210,15 @@ class Cabeca(QWidget):
         if t < self._ferramenta_ate:
             self._desenhar_execucao(pintor, centro, raio, t * movimento)
 
+        pintor.setPen(QPen(_cor(tema.ACCENT, 90), 1.0))
+        pintor.setBrush(Qt.BrushStyle.NoBrush)
+        pintor.drawRoundedRect(QRectF(0.5, 0.5, largura - 1, altura - 1), 10, 10)
+
         executando = t < self._ferramenta_ate
+        fonte = QFont(tema.FONTE_TITULO)
+        fonte.setPixelSize(13)
+        fonte.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 2)
+        pintor.setFont(fonte)
         pintor.setPen(QColor(tema.TEXTO if executando else tema.TEXTO_SECUNDARIO))
         pintor.drawText(
             QRectF(0, 8, largura, 20),
