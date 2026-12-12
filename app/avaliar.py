@@ -9,7 +9,7 @@ import time
 import openai
 
 from app.abrir_app import resolver_nome
-from app.llm import SemChave, conversar, criar_cliente
+from app.llm import SemChave, carregar_env, conversar, criar_cliente
 
 PEDIDOS = [
     ("Abre o Bloco de Notas", "bloco de notas"),
@@ -24,6 +24,7 @@ PEDIDOS = [
 
 
 def main() -> int:
+    carregar_env()
     try:
         cliente = criar_cliente()
     except SemChave:

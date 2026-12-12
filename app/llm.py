@@ -4,7 +4,9 @@ import json
 import os
 import re
 from collections.abc import Callable
+from pathlib import Path
 
+from dotenv import load_dotenv
 from openai import OpenAI
 
 from app.abrir_app import ESQUEMA, abrir_app
@@ -18,6 +20,11 @@ INSTRUCOES = (
     "de forma curta. Use a ferramenta abrir_app somente quando pedirem para abrir um "
     "programa. Nunca diga que abriu algo sem ter usado a ferramenta."
 )
+
+
+def carregar_env() -> None:
+    """Lê o .env da raiz do projeto; variáveis já definidas no terminal prevalecem."""
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env", interpolate=False)
 
 
 class SemChave(Exception):

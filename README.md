@@ -17,7 +17,7 @@ No PowerShell, na pasta do projeto:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0
+.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4
 ```
 
 Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python dele diretamente.
@@ -30,7 +30,9 @@ Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python de
 
 Sem chave, os comandos diretos já funcionam, por exemplo `abrir calculadora`. Programas permitidos: bloco de notas, calculadora, explorador de arquivos, paint e chrome.
 
-Para conversar com o modelo, defina a chave antes de abrir o app, no mesmo terminal:
+Para conversar com o modelo, copie `.env.example` para `.env` e preencha `NVIDIA_API_KEY`. O `.env` não vai para o git, mas guarda a chave em texto puro: use só em desenvolvimento e não o compartilhe.
+
+Outra opção, sem gravar a chave em disco, é defini-la no terminal antes de abrir o app:
 
 ```powershell
 $env:NVIDIA_API_KEY = Read-Host "Chave"
