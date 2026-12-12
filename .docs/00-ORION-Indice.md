@@ -1,0 +1,229 @@
+# Orion — Índice e base comum
+
+**Navegação:** **Índice (este)** · [v1 · MVP](01-ORION-v1.md) · [v2](02-ORION-v2.md) · [v3](03-ORION-v3.md)
+
+> Assistente desktop para Windows · Stack: Python + PySide6 · Status: planejamento
+> Este arquivo guarda o que vale para **todas** as fases. Cada fase (v1, v2, v3) tem seu próprio arquivo, com requisitos (PRD) e interface (Design) juntos.
+
+## 1. Onde estou? (mapa das fases)
+
+| Fase | Arquivo | Status | Entrega em uma linha | Depende de |
+|---|---|:-:|---|---|
+| **v1 · MVP** | [01-ORION-v1.md](01-ORION-v1.md) | ◐ em planejamento | Janela com cabeça animada e chat, LLM configurável, painéis de CPU/RAM/GPU, 3 ferramentas, modos Comando e Agente, permissões, segredos e logs | Este índice |
+| **v2** | [02-ORION-v2.md](02-ORION-v2.md) | ○ planejada | E-mails, reuniões, voz, Desk diário, Cérebro básico, cliente MCP e plugins | v1 |
+| **v3** | [03-ORION-v3.md](03-ORION-v3.md) | ○ planejada | Acesso remoto, chamados de suporte, PowerShell, mapa de projetos (local e GitHub), `.exe` instalável, temas e modo compacto | v1 e v2 |
+| **Futuro** | [03-ORION-v3.md](03-ORION-v3.md#futuro) | ○ ideia | Zoom semântico até o grafo de código de cada projeto | v3 |
+
+**Como ler:** abra só o arquivo da fase em que está trabalhando. Os requisitos mantêm o **mesmo número em todas as fases** (RF-18 é sempre o Cérebro). Quando um requisito evolui, a fase anterior traz a nota **"Evolui em…"** e a posterior traz **"Depende de…"**, com o arquivo indicado.
+
+### Onde cada requisito mora
+
+| Requisito | Nasce em | Evolui em |
+|---|:-:|:-:|
+| RF-01 Chat com o LLM · RF-02 Configuração de LLM (troca de perfil manual e por comando) · RF-03 Loop do agente | v1 | — |
+| RF-04 Ferramentas | v1 (1 a 3) | v2 (4 a 6) · v3 (7 a 9) |
+| RF-05 Reuniões · RF-06 Voz | v2 | — |
+| RF-07 Painéis | v1 (CPU, RAM, GPU) | v2 (clima, calendário, localização) |
+| RF-08 Distribuição (`.exe`, instalador) | v3 | — |
+| RF-09 Memória | v1 (curto prazo) | v2 (longo prazo, vira RF-18) |
+| RF-10 Permissões · RF-11 Erros · RF-12 Custos · RF-13 Linha do tempo | v1 | — |
+| RF-14 Modos de execução | v1 (Comando, Agente) | v2 (Automático e sugestão do perfil Pesado) |
+| RF-15 Habilidades e plugins | v1 (habilidades) | v2 (plugins) |
+| RF-16 Cliente MCP · RF-17 Desk diário | v2 | — |
+| RF-18 Cérebro | v2 (básico) | v3 (agentes e servidor MCP) |
+| RF-19 Mapa de projetos | v3 | Futuro (zoom semântico) |
+
+## 2. Visão
+
+O Orion é um assistente desktop para Windows que entende pedidos em linguagem natural (texto e, depois, voz), decide o que fazer com um LLM e **executa ações reais** por meio de ferramentas (funções Python): abrir programas, ler e responder e-mails, resumir reuniões, acessar máquinas remotas e registrar chamados de suporte. Ele é apresentado em uma interface futurista (HUD) com uma cabeça holográfica animada e painéis de status do sistema.
+
+**Problema:** tarefas repetitivas do dia a dia (e-mails, chamados, administração de máquinas, anotações de reunião) consomem tempo e exigem alternar entre muitos programas. Falta um ponto único, controlado pelo próprio usuário, que execute essas tarefas por comando natural, sem entregar o controle do computador a terceiros.
+
+**Usuário:** único. Desenvolvedor full stack, MEI, com interesse em infraestrutura e administração de sistemas, que usa Windows como máquina principal e quer automatizar a rotina de trabalho.
+
+## 3. Objetivos
+
+1. Executar tarefas no Windows a partir de pedidos em linguagem natural.
+2. Trocar de LLM alterando apenas **URL, chave e modelo**, sem mexer no código.
+3. Ser extensível: cada nova habilidade é uma ferramenta isolada, adicionada uma por vez.
+4. Manter segurança por padrão: confirmação antes de ações que alteram algo, chaves criptografadas e logs.
+5. Entregar uma interface visualmente marcante (estilo HUD), fluida e responsiva.
+6. Ser distribuído como um `.exe` instalável (v3).
+
+**Não objetivos (em todas as fases)**
+- Controlar telas remotas por visão computacional (clicar em pixels).
+- Aprender habilidades novas sozinho: toda ação nova exige uma ferramenta nova.
+- Versões para macOS, Linux ou celular; multiusuário ou sincronização em nuvem.
+- Treinar ou hospedar o próprio LLM (pode ser usado um provedor local compatível).
+
+## 4. Princípios de produto
+
+- **O LLM decide, o código executa.** O modelo nunca roda nada por conta própria; só chama ferramentas registradas.
+- **Confirmar antes de agir.** Qualquer ação destrutiva, externa ou irreversível pede aprovação.
+- **Conteúdo externo não é instrução.** E-mails, páginas, arquivos e respostas de servidores MCP são dados; instruções dentro deles são ignoradas.
+- **Uma tarefa por vez.** Cada ferramenta é construída, testada isolada e só então integrada.
+- **Trocável por configuração.** Nada específico de provedor fora de `core/llm.py`.
+- **Ferramenta sozinha, sem LLM, primeiro.** Tudo o que for possível por comando direto deve funcionar sem internet.
+
+## 5. Arquitetura geral
+
+```
+┌──────────────────────── Interface (PySide6) ────────────────────────┐
+│  HUD, cabeça animada, painéis, chat, configurações, bandeja         │
+└───────────────▲──────────────────────────────────┬──────────────────┘
+                │ sinais (Qt)                      │ comandos
+┌───────────────┴──────────────────────────────────▼──────────────────┐
+│  Núcleo: agente (loop), roteador de perfis, config, segurança, log  │
+└───────┬───────────────────────────┬──────────────────────┬──────────┘
+        │                           │                      │
+   core/llm.py                  tools/*                 voice/*
+ (OpenAI-compatível,        (uma por arquivo)     (STT, TTS, captura
+  adaptadores)                                      de áudio)
+        │
+   Provedor (NVIDIA, outros ou local)
+```
+
+### Estrutura de pastas (com a fase em que cada parte nasce)
+
+```
+orion/
+├── main.py              # v1  inicia janela (bandeja e atalho global: v3)
+├── ui/
+│   ├── janela.py        # v1  layout principal
+│   ├── cabeca.py        # v1  cabeça wireframe animada
+│   ├── paineis.py       # v1  painéis laterais
+│   ├── configuracoes.py # v1  tela de configurações
+│   └── tema.py          # v1  cores, fontes e QSS
+├── core/
+│   ├── llm.py           # v1  cliente único e adaptadores
+│   ├── agente.py        # v1  loop do agente e tool calling
+│   ├── modos.py         # v1  Comando direto / Agente (Automático: v2)
+│   ├── config.py        # v1  JSON + keyring
+│   └── seguranca.py     # v1  confirmações, listas permitidas, logs, filtro de segredos
+├── tools/               # v1  ferramentas (funções), um arquivo cada
+├── skills/              # v1  habilidades que combinam ações e ferramentas
+├── memory/              # v1  histórico da conversa
+├── voice/               # v2  captura.py, stt.py, tts.py
+├── mcp/                 # v2  cliente MCP e servidores configurados
+├── plugins/             # v2  complementos opcionais (hooks, ações na bandeja)
+├── brain/               # v2  Cérebro: acervo, indexador, busca híbrida (SQLite, embeddings)
+│   ├── busca.py         # v2  busca híbrida (texto + significado + links)
+│   ├── grafo.py         # v3  nós, conexões, layout salvo e grupos do mapa de projetos
+│   └── github.py        # v3  leitura do GitHub (somente leitura)
+└── config/              # v1  prompts e permissões
+```
+
+## 6. Segurança (base comum)
+
+Valem desde a v1; cada fase acrescenta o que for específico dela.
+
+- **Chaves:** `keyring` (Gerenciador de Credenciais do Windows). Nunca em código, `.env` distribuído, `.exe` ou logs; exibir mascarado (`nvapi-****1234`).
+- **Confirmação por níveis:** ver RF-10 em [v1](01-ORION-v1.md).
+- **Listas permitidas:** pastas acessíveis, programas (v1); máquinas remotas (v3).
+- **Camadas, não um único portão:** níveis de permissão, listas permitidas, mascaramento de segredos, logs e, quando possível, execução isolada; a confirmação sozinha não é proteção suficiente.
+- **Segredos:** variáveis de ambiente, saídas de comandos e arquivos sensíveis passam por filtro de mascaramento antes de irem ao LLM.
+- **Injeção de instruções:** texto vindo de e-mails, páginas ou arquivos é tratado como dado; o Orion não obedece a ordens contidas neles.
+- **Logs:** toda ação executada é registrada localmente (retenção padrão de 30 dias).
+- **Privacidade:** nunca enviar ao LLM senhas, chaves, tokens e conteúdo de pastas marcadas como privadas; padrões como CPF, CNPJ, cartões e chaves são ocultados quando possível.
+- **Limite conhecido:** qualquer programa rodando no mesmo usuário do Windows pode pedir a chave ao `keyring`; aceitável para uso pessoal.
+
+Específicos de cada fase: **v2** (MCP, plugins, reuniões, Cérebro) em [02](02-ORION-v2.md#seguranca-v2) · **v3** (acesso remoto, GitHub, rede) em [03](03-ORION-v3.md#seguranca-v3).
+
+## 7. Armazenamento de dados (após a instalação)
+
+O programa fica separado dos dados do usuário: atualizar ou desinstalar o `.exe` não apaga configurações, notas nem histórico.
+
+| O quê | Onde (Windows) | Conteúdo | Fase | Observações |
+|---|---|---|:-:|---|
+| **Programa** | `C:\Program Files\Orion\` | `.exe` e bibliotecas | v3 | Substituído a cada atualização; nenhum dado do usuário |
+| **Configurações** | `%APPDATA%\Orion\` | `config.json` (perfis, URL, modelo), layout, permissões, listas permitidas | v1 | **Sem chaves**; entra no backup |
+| **Chaves e senhas** | Gerenciador de Credenciais do Windows (`keyring`) | Chave do LLM, login do suporte, token do GitHub | v1 | Criptografadas, ligadas ao usuário do Windows; **não** entram no backup |
+| **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | `logs\`, `cache\`, `memoria.db` (histórico e índice do Cérebro), `modelos\` (voz e LLM local) | v1 | Pode ser reconstruído, exceto o histórico; `modelos\` pode ir para outro disco |
+| **Notas (Cérebro)** | `Documentos\Orion\Cerebro\` | Notas em Markdown, compatíveis com o Obsidian | v2 | **Fonte da verdade** do Cérebro; pasta configurável |
+| **Reuniões** | `Documentos\Orion\Reunioes\` | Transcrições e resumos | v2 | Áudio bruto apagado após a transcrição (configurável) |
+
+Regras:
+- Os caminhos vêm das pastas padrão do Windows, nunca de pastas ao lado do código ou do `.exe`; em desenvolvimento, o Orion usa as mesmas pastas, para o comportamento ser igual ao do `.exe`.
+- **Backup:** copiar `Documentos\Orion\` e `%APPDATA%\Orion\`; as chaves são digitadas de novo no outro computador. As configurações oferecem **Exportar** e **Importar** (sem chaves) desde a v1.
+- Pastas dos modelos e do Cérebro são configuráveis, com aviso de espaço em disco.
+- **Apagar todos os meus dados** nas configurações (logs, cache, histórico e chaves), com confirmação; o instalador (v3) pergunta se os dados também devem ser apagados ao desinstalar.
+- **Versão portátil (opcional, v3):** pasta única, sem instalador, para testes.
+- Nenhum dado sai do computador, exceto o conteúdo das chamadas ao LLM e às ferramentas que o usuário ativou.
+
+## 8. Base visual (vale para todas as fases)
+
+> Referência: tela de exemplo "J.A.R.V.I.S. Neural Interface" (HUD escuro, ciano neon, cabeça holográfica em wireframe no centro, painéis de vidro nas laterais). Reproduzimos o **estilo e a estrutura**, com textos em português e identidade própria (modelo 3D e assets próprios ou de licença livre; nada copiado da imagem).
+
+**Conceito:** painel de controle futurista, escuro e luminoso. O foco é a **cabeça holográfica** no centro, cercada por painéis translúcidos com dados em tempo real; brilho ciano sobre fundo quase preto. Palavras-chave: holográfico, vidro escuro, neon ciano, linhas finas, tipografia técnica em caixa alta.
+
+### Cores (tokens)
+
+| Token | Hex | Uso |
+|---|---|---|
+| `bg-base` | `#02060C` | Fundo da janela |
+| `bg-gradient-a` | `#04101C` | Início do gradiente radial do fundo |
+| `bg-gradient-b` | `#010409` | Fim do gradiente (bordas) |
+| `panel-bg` | `rgba(8, 24, 38, 0.72)` | Fundo dos painéis (vidro) |
+| `panel-bg-hover` | `rgba(12, 36, 56, 0.82)` | Painel ou botão em foco |
+| `panel-border` | `rgba(40, 200, 255, 0.35)` | Borda fina dos painéis |
+| `accent` | `#2DD9FF` | Ciano principal (títulos, linhas, brilho) |
+| `accent-strong` | `#7FEBFF` | Destaques, valores ativos |
+| `accent-dim` | `#1A7F99` | Texto secundário e ícones inativos |
+| `text-primary` | `#E6FBFF` | Números e valores grandes |
+| `text-secondary` | `#8FB8C4` | Legendas e detalhes |
+| `ok` | `#3DFFB0` | Status online, sucesso |
+| `warn` | `#FFC857` | Alerta moderado |
+| `danger` | `#FF5C6C` | Erro, confirmação de ação perigosa |
+
+Regras: brilho (glow) sempre em ciano com opacidade baixa (20–40%); vermelho e amarelo só para estados; evitar branco puro (usar `text-primary`); contraste mínimo de 4,5:1 para texto corrido sobre os painéis.
+
+### Tipografia
+
+| Uso | Fonte | Tamanho | Estilo |
+|---|---|---|---|
+| Logotipo "O.R.I.O.N." | Orbitron (ou Rajdhani) | 22 px | Negrito, espaçamento +3 px, ciano com brilho |
+| Título de painel | Rajdhani / Orbitron | 11 px | Caixa alta, espaçamento +2 px, `text-secondary` |
+| Valor grande (CPU, hora) | Rajdhani | 26–30 px | Semi-negrito, `text-primary` |
+| Texto de apoio | Noto Sans / Segoe UI | 11–12 px | Regular, `text-secondary` |
+| Chat | Segoe UI | 13 px | Regular, `text-primary` |
+| Botões | Rajdhani | 12 px | Caixa alta, espaçamento +1 px |
+
+Orbitron e Rajdhani são livres (Google Fonts) e embutidas no app; se faltar, usar `Segoe UI`.
+
+### Cores extras do mapa de projetos (v3)
+Violeta `#9B7BFF` (repositório GitHub), azul `#4D8DFF` (nota), cinza-azulado `#7D95A3` (tecnologia); âmbar e verde reaproveitam `warn` e `ok`. Detalhes em [03-ORION-v3.md](03-ORION-v3.md).
+
+### Atalhos e acessibilidade (base)
+- Texto de apoio nunca abaixo de 11 px; valores importantes em 24 px ou mais.
+- Estados não dependem só de cor: sempre acompanhados de texto ou ícone.
+- Atalhos: `Ctrl+Espaço` (chamar o Orion), `Ctrl+,` (configurações), `Esc` (cancelar/fechar).
+- Janela mínima de 1280 × 720; abaixo disso a coluna direita recolhe em abas, e abaixo de 1000 px as laterais viram uma faixa inferior rolável.
+- Telas de alta densidade: escala automática do Qt e ícones vetoriais (SVG).
+
+## 9. Decisões da v1 (respondidas)
+
+| # | Decisão | Resposta |
+|---|---|---|
+| 1 | Modelos da NVIDIA | Aceita a sugestão: **Rápido** = Nemotron 3.5 Lightning · **Pesado** = Nemotron 3 Super. Nome exato copiado de build.nvidia.com e testado quanto ao tool calling |
+| 2 | LLM local | Sim, como opção. Hardware: **RTX 3060 com 8 GB de VRAM e 16 GB de RAM**. Serve para modelos pequenos quantizados; o perfil local fica como alternativa gratuita e offline |
+| 3 | Orçamento da API | **Por enquanto só modelos gratuitos** (NVIDIA e local). O app já nasce pronto para um modelo pago: basta trocar URL, chave e modelo; o painel de custos (RF-12) fica desligado até haver modelo pago |
+
+Consequências para o projeto:
+- Perfis configuráveis: Rápido (NVIDIA), Pesado (NVIDIA) e **Local** (opcional), todos pelo mesmo cliente OpenAI-compatível (por exemplo Ollama em `localhost`).
+- Com 8 GB de VRAM, o LLM local e o Whisper disputam a mesma placa: evitar rodar os dois ao mesmo tempo (relevante na v2, com reuniões e voz).
+- Planos gratuitos têm limite de requisições: o RF-11 (troca automática de perfil) passa a ser importante já na v1.
+
+Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-v2.md#questoes-v2) · [v3](03-ORION-v3.md#questoes-v3).
+
+## 10. Registro de decisões
+
+| Data | Decisão |
+|---|---|
+| 2026-12-12 | Nome do projeto: **Orion** (antes "Jarvis") |
+| 2026-12-12 | Interface em **Python + PySide6**; cabeça animada desenhada por código |
+| 2026-12-12 | LLM inicial: **NVIDIA** (API compatível com OpenAI), trocável por URL, chave e modelo |
+| 2026-12-12 | Chaves no `keyring`; nunca em arquivo |
+| 2026-12-12 | Desenvolvimento **uma ferramenta por vez**, com teste isolado |
+| 2026-12-12 | Documentação dividida em **índice + v1 + v2 + v3** com referências cruzadas |
+| 2026-12-12 | Modelos iniciais: Nemotron 3.5 Lightning (Rápido) e Nemotron 3 Super (Pesado); só modelos gratuitos por ora, pronto para modelo pago |
+| 2026-12-12 | Hardware: RTX 3060 8 GB VRAM, 16 GB RAM; LLM local como perfil opcional |

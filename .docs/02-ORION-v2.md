@@ -1,0 +1,242 @@
+# Orion v2 — E-mails, reuniões, voz, Desk, Cérebro, MCP e plugins
+
+**Navegação:** [Índice](00-ORION-Indice.md) · [‹ v1](01-ORION-v1.md) · **v2 (esta)** · [v3 ›](03-ORION-v3.md)
+
+> **Fase atual:** v2 · **Anterior:** [01-ORION-v1.md](01-ORION-v1.md) · **Próxima:** [03-ORION-v3.md](03-ORION-v3.md) · **Base:** [00-ORION-Indice.md](00-ORION-Indice.md)
+> **Depende de:** v1 concluída (chat, LLM configurável, loop do agente, permissões, filtro de segredos, logs, linha do tempo). Cores, tipografia e armazenamento: ver Índice.
+
+## 1. Objetivo da v2
+
+Transformar o Orion de um assistente de comandos em um **assistente do dia a dia**: lê e responde e-mails, grava e resume reuniões, conversa por voz, abre o dia com um resumo (Desk) e passa a ter **memória de longo prazo** (Cérebro). Também abre o sistema para ferramentas de terceiros (MCP e plugins).
+
+| Entrega | Requisito |
+|---|---|
+| Ferramentas de e-mail (ler e rascunhar/responder) e reuniões | RF-04 (4 a 6), RF-05 |
+| Voz: palavra de ativação, STT, TTS, barge-in | RF-06 |
+| Painéis de clima, calendário e mapa | RF-07 (ampliação) |
+| Cérebro básico (notas Markdown, busca híbrida, importar vault) | RF-18 (parte 1) |
+| Modo Automático | RF-14 (ampliação) |
+| Plugins | RF-15 (ampliação) |
+| Cliente MCP | RF-16 |
+| Desk diário | RF-17 |
+
+**Critério de pronto da v2:** o usuário pede "bom dia" e recebe o Desk; lê e rascunha respostas de e-mail com aprovação antes de enviar; grava uma reunião de 30 min em Meet, Discord ou Teams e recebe o resumo em poucos minutos; conversa por voz com a palavra "Orion"; faz perguntas sobre suas notas e recebe respostas com citação da origem; conecta ao menos um servidor MCP com permissão por ferramenta.
+
+<a id="rf-04"></a>
+## 2. Requisitos funcionais da v2
+
+### RF-04 Ferramentas da v2 (continuação da tabela da [v1](01-ORION-v1.md))
+
+| # | Ferramenta | Descrição | Confirmação |
+|---|---|---|---|
+| 4 | Ler e-mails | Lista e resume e-mails do Outlook | Não |
+| 5 | Rascunhar e responder e-mails | Cria rascunho; envio só após aprovação | **Sempre** |
+| 6 | Gravar e resumir reuniões | Ver RF-05 | Aviso de gravação |
+
+Notas:
+- **Outlook:** definir se é o clássico (automação COM com `pywin32`) ou o novo/web (Microsoft Graph com OAuth). Pendente (ver questões v2). Em conta corporativa, o administrador de TI pode precisar aprovar o app.
+- Conteúdo de e-mail é **dado, não instrução** (regra de injeção do [Índice](00-ORION-Indice.md#6-segurança-base-comum)).
+- Ferramentas 1 a 3: [v1](01-ORION-v1.md#rf-04-ferramentas-da-v1-uma-por-vez-nesta-ordem). Ferramentas 7 a 9: [v3](03-ORION-v3.md#rf-04).
+
+### RF-05 Reuniões (Meet, Discord, Teams, Zoom etc.)
+- Captura do **áudio do sistema** (loopback WASAPI) e do **microfone**, em duas faixas separadas.
+- Funciona com qualquer app ou navegador, sem plugin e sem bot na reunião.
+- Transcrição local com faster-whisper.
+- Resumo em partes (reuniões longas) com: pontos principais, decisões, tarefas com responsáveis e prazos, rascunho opcional de e-mail de acompanhamento.
+- Comandos: "começa a gravar a reunião" e "para e resume".
+- Lembrete fixo para avisar os participantes antes de gravar (LGPD).
+- Opção de usar modelo local em reuniões confidenciais.
+- Resumos viram notas no Cérebro (RF-18) automaticamente.
+- Futuro: diarização (quem falou) com `pyannote`.
+
+### RF-06 Voz
+- Palavra de ativação "Orion" (openWakeWord ou Porcupine).
+- Fala para texto (STT): faster-whisper. Texto para fala (TTS): Piper (local) ou serviço externo opcional.
+- Interface e núcleo funcionam sem voz; a voz é uma camada opcional.
+- Detecção do fim da fala com **VAD** (Silero), sem precisar de botão.
+- Som curto de confirmação ao reconhecer a palavra de ativação (pode ser desligado).
+- **Interrupção (barge-in):** dizer a palavra de ativação enquanto o Orion fala interrompe a resposta e inicia um novo turno.
+- Alternativa de **apertar para falar** (atalho de teclado) quando o ambiente for barulhento.
+
+<a id="rf-07"></a>
+### RF-07 Painéis de sistema (ampliação)
+Depende de RF-07 da [v1](01-ORION-v1.md) (CPU, RAM, GPU, hora, notificações). Na v2 entram:
+- **Clima** (Open-Meteo), **calendário** e **localização/mapa**.
+
+### RF-09 Memória (longo prazo)
+Depende de RF-09 da [v1](01-ORION-v1.md) (histórico da conversa). A memória de longo prazo passa a ser o **Cérebro** (RF-18). Itens editáveis, apagáveis e sem dados sensíveis.
+
+<a id="rf-14"></a>
+### RF-14 Modo Automático (ampliação)
+Depende de RF-14 da [v1](01-ORION-v1.md) (Comando direto e Agente). O modo **Automático** deixa o Orion escolher entre executar direto (quando o pedido casa com uma habilidade conhecida) ou acionar o agente (quando precisa planejar). O modo atual continua visível no cabeçalho.
+
+**Sugestão de perfil Pesado:** quando a tarefa parecer complexa ou o perfil Rápido falhar (erro de ferramenta, resposta vazia ou o usuário repetir o pedido), o Orion **pergunta** se quer repetir com o Pesado. Ele só sugere, nunca troca sozinho, e a sugestão pode ser desligada. A troca manual (seletor e comando de texto) já existe na [v1](01-ORION-v1.md).
+
+<a id="rf-15"></a>
+### RF-15 Plugins (ampliação)
+Depende de RF-15 da [v1](01-ORION-v1.md) (habilidades em camadas).
+- **Plugins:** complementos opcionais em `plugins/` (novas ferramentas, ações na bandeja, ganchos antes/depois da execução), ativados e desativados nas configurações.
+- Plugin declara permissões e nível de cada ferramenta, como qualquer outra.
+
+### RF-16 Suporte a MCP (Model Context Protocol)
+- O Orion atua como **cliente MCP**: conecta a servidores (processo local via stdio ou endereço HTTP) e expõe as ferramentas deles ao agente.
+- Servidores são cadastrados na aba **Integrações**; cada ferramenta MCP recebe um **nível de permissão** (padrão: *Altera*, até o usuário classificar).
+- Só servidores aprovados pelo usuário; lista permitida e possibilidade de desativar ferramentas individuais.
+- Resultados vindos de servidores MCP são tratados como **conteúdo não confiável**, como e-mails e páginas.
+
+### RF-17 Desk diário (resumo da manhã)
+- Cartão na tela inicial, na primeira abertura do dia ou por comando ("bom dia"): agenda, e-mails importantes, clima, tarefas e lembretes.
+- Cada bloco é opcional e só aparece se a fonte estiver conectada.
+- Pode ser lido em voz alta e é gerado sob demanda (não consome o LLM sem o usuário pedir, exceto o resumo dos e-mails).
+
+<a id="rf-18"></a>
+### RF-18 Cérebro — versão básica (v2)
+- Acervo local com **notas, preferências, rotinas, documentos** (texto, PDF, Markdown) e **resumos de reuniões**.
+- **Notas em Markdown puro**, guardadas em arquivos (`Documentos\Orion\Cerebro\`) e compatíveis com o Obsidian; possibilidade de **importar um vault** existente. O banco (SQLite, `memoria.db`) guarda só o índice, que pode ser reconstruído a partir dos arquivos.
+- **Busca híbrida:** texto, significado (embeddings) e percurso pelos links entre notas, com reordenação opcional por LLM; filtros por tipo, origem e período. Resposta baseada nos itens encontrados e **citação da origem** (RAG).
+- Entrada: arrastar arquivos, comando "anota isso", importação de pasta de notas Markdown e resumos de reuniões (automático).
+- Itens podem ser vinculados entre si (ex.: `[[projeto-x]]`), formando as conexões que o mapa usará na v3 (RF-19).
+- **Compilação de conhecimento:** reuniões e documentos viram notas Markdown ligadas entre si (backlinks e referências cruzadas), em vez de blocos soltos.
+- O usuário **vê, edita e apaga** qualquer item; pastas e itens podem ser marcados como **privados** (nunca enviados ao LLM).
+- Nada de senhas, chaves ou documentos pessoais é gravado no Cérebro.
+
+→ **Evolui em:** agentes com base própria e Cérebro como servidor MCP na [v3](03-ORION-v3.md#rf-18); mapa em grafo na [v3](03-ORION-v3.md#rf-19).
+
+<a id="seguranca-v2"></a>
+## 3. Segurança específica da v2
+- **E-mails:** envio sempre com confirmação; conteúdo tratado como não confiável; anexos nunca executados.
+- **Reuniões:** aviso obrigatório; áudio bruto apagado após a transcrição (configurável); reuniões confidenciais podem usar só modelo local.
+- **MCP e plugins:** lista permitida, nível por ferramenta, logs e conteúdo tratado como não confiável.
+- **Cérebro:** itens privados nunca vão ao LLM; filtro de segredos antes de qualquer envio.
+
+## 4. Critérios de aceitação (v2)
+
+| Requisito | Critério |
+|---|---|
+| RF-04 (4) | "Resume meus e-mails de hoje" lista e resume sem enviar nada |
+| RF-04 (5) | Nenhum e-mail é enviado sem clique de confirmação com o resumo exato |
+| RF-05 | Reunião de 30 min gravada e resumida em poucos minutos após o fim; as duas faixas são transcritas |
+| RF-06 | "Orion" ativa a escuta; o fim da fala é detectado sem botão; falar "Orion" interrompe a resposta |
+| RF-07 | Clima e calendário aparecem só se a fonte estiver conectada |
+| RF-14 | No modo Automático, "abrir Chrome" vai direto e "organize minha semana" aciona o agente; após falha do Rápido, o Orion sugere o Pesado sem trocar sozinho |
+| RF-15 | Um plugin pode ser ativado e desativado sem reiniciar |
+| RF-16 | Ferramenta MCP nova entra como nível *Altera* e pede confirmação até ser reclassificada |
+| RF-17 | "Bom dia" gera o Desk com os blocos conectados |
+| RF-18 | Pergunta sobre uma nota recebe resposta com citação; importar um vault mantém os links `[[ ]]`; apagar `memoria.db` e reindexar recupera tudo |
+
+## 5. Roadmap da v2
+
+| Fase | Entrega |
+|---|---|
+| 6 | E-mails: leitura e rascunhos |
+| 7 | Gravação e resumo de reuniões |
+| 8 | Voz: palavra de ativação, STT, TTS e barge-in |
+| 9 | Desk diário, painéis de clima, calendário e mapa; Cérebro básico (notas em Markdown, preferências e busca híbrida) |
+| 10 | Cliente MCP e plugins |
+
+Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
+
+## 6. Riscos (v2)
+
+| Risco | Mitigação |
+|---|---|
+| Injeção de instruções via e-mail | Dados tratados como não confiáveis; confirmação para ações sensíveis |
+| Latência prejudica a voz | Modelo leve para conversa; streaming |
+| Gravação sem consentimento | Aviso obrigatório e lembrete fixo na ferramenta |
+| Servidor MCP ou plugin malicioso | Lista permitida, nível por ferramenta, logs, conteúdo não confiável |
+| Índice do Cérebro corrompido | Notas em Markdown como fonte da verdade; índice reconstruível |
+| Uso de código externo com licença incompatível | Só inspiração; conferir licença (ex.: AGPL) |
+
+<a id="questoes-v2"></a>
+## 7. Questões em aberto (v2)
+
+1. O Outlook é o clássico (COM) ou o novo/web (Microsoft Graph)? Em conta corporativa, o administrador de TI precisa aprovar o app?
+2. Voz em português: qual voz do Piper (ou serviço) atende bem?
+3. Há um vault do Obsidian (ou pasta de notas Markdown) para importar para o Cérebro?
+4. A pasta das notas do Cérebro deve ficar em `Documentos\Orion\Cerebro` ou em outra pasta já usada pelo usuário (por exemplo, sincronizada em nuvem)?
+5. Qual disco deve guardar os modelos de voz e de LLM local, se o `C:` tiver pouco espaço?
+
+## 8. Inspirações (v2)
+
+| Projeto | O que aproveitamos |
+|---|---|
+| **Leon** | Modo automático |
+| **JARVIS (ankitjha67)** | "Desk" diário, clima e qualidade do ar, vários provedores por serviço |
+| **Chuchote e Home Assistant (voz local)** | Pipeline de voz: palavra de ativação, VAD, Whisper, Piper, barge-in |
+| **Clientes MCP desktop (ManyAI Desktop, Wisp e outros)** | Ferramentas dinâmicas via MCP e complementos com hooks |
+| **engraph** | Busca híbrida (texto, significado e links) com reordenação |
+| **Padrão "LLM Wiki"** | Compilar fontes brutas em wiki Markdown com backlinks |
+| **Stellavault** | Notas locais com busca híbrida |
+
+Nenhum código é copiado; conferir a licença antes de qualquer reutilização.
+
+---
+
+# Design da v2
+
+Cores, tipografia e componentes base: [Índice, seção 8](00-ORION-Indice.md#8-base-visual-vale-para-todas-as-fases). Layout, cabeça, chat e configurações da v1: [01-ORION-v1.md](01-ORION-v1.md#design-da-v1).
+
+<a id="d-paineis"></a>
+## D1. Painéis novos
+Depende do layout de 3 colunas da v1. Entram na coluna direita, acima das notificações:
+
+| Painel | Conteúdo |
+|---|---|
+| Clima | Temperatura, condição e mínima/máxima (Open-Meteo) |
+| Calendário | Próximos compromissos do dia |
+| Mapa | Localização atual, em estilo escuro com linhas ciano |
+
+Se a fonte não estiver conectada, o painel mostra "conectar" em vez de dados.
+
+## D2. Seletor de modo
+O seletor do cabeçalho passa de `COMANDO · AGENTE` para `COMANDO · AGENTE · AUTO` (RF-14).
+
+<a id="d-voz"></a>
+## D3. Interação por voz
+- Botão de microfone ativo no cabeçalho; alternância *sempre ouvindo* / *apertar para falar*.
+- Novos estados da cabeça:
+
+| Estado | Visual |
+|---|---|
+| Ouvindo | Ondas ciano pulsando ao redor, brilho mais forte nos olhos |
+| Falando | Brilho acompanha a voz (amplitude do áudio) |
+| Interrompido | Corte rápido da animação e volta para *Ouvindo* |
+
+- Transcrição aparece em tempo real na barra de chat, com opção de corrigir antes de enviar.
+
+<a id="d-gravacao"></a>
+## D4. Indicador de gravação
+- Selo `● GRAVANDO` com cronômetro no cabeçalho e **contorno vermelho** (`danger`) pulsando na cabeça.
+- Ao iniciar, aparece o **lembrete de aviso aos participantes** (LGPD), com botão de confirmação.
+- Ao parar, mostra o progresso: *transcrevendo → resumindo → pronto*, e o resumo abre em cartão.
+
+## D5. Desk diário
+Cartão central na primeira abertura do dia ou por "bom dia":
+- Blocos: **Agenda**, **E-mails importantes**, **Clima**, **Tarefas**, **Lembretes**.
+- Cada bloco só aparece se a fonte estiver conectada; botão **Ler em voz alta**; botão **Fechar**.
+
+<a id="d-integracoes"></a>
+## D6. Configurações — novas abas
+- **Voz:** palavra de ativação, modelo de STT, voz do TTS, som de confirmação, apertar para falar, microfone e saída.
+- **Integrações:** servidores MCP (adicionar, aprovar, desativar ferramentas e definir nível de permissão), plugins (ativar e desativar), conexão com o Outlook e o calendário.
+- A aba **Segurança** ganha: retenção do áudio de reuniões e uso de modelo local em reuniões confidenciais.
+
+## D7. Painel Cérebro
+- Aba ou painel lateral com **busca** (caixa única), filtros (tipo, origem, período) e lista de resultados com **citação da origem**.
+- Cartão do item: texto em Markdown, links `[[ ]]`, backlinks, marcar como **privado** (ícone de cadeado), editar e apagar.
+- **Importar vault** (assistente de 3 passos: escolher pasta, pré-visualizar, indexar) e arrastar arquivos para adicionar.
+- Itens privados com cadeado e fora de qualquer envio ao LLM.
+
+## D8. Checklist visual da v2
+
+- [ ] Painéis de clima, calendário e mapa, com estado "conectar"
+- [ ] Seletor com modo AUTO
+- [ ] Botão de microfone e estados Ouvindo, Falando, Interrompido
+- [ ] Selo de gravação, contorno vermelho e lembrete aos participantes
+- [ ] Cartão do Desk diário
+- [ ] Abas Voz e Integrações nas configurações
+- [ ] Painel Cérebro com busca, citação, privado e importar vault
+
+---
+
+**Anterior:** [‹ v1 — MVP](01-ORION-v1.md) · **Próxima:** [v3 — acesso remoto, mapa de projetos e `.exe` ›](03-ORION-v3.md)
