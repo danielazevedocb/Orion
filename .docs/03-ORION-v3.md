@@ -113,6 +113,11 @@ Vistas nos READMEs de projetos abertos em 2026-12-13, também só como ideia:
 - **Ditado em outros programas:** segurar um atalho, falar e colar o texto transcrito (com a voz, v2; isair).
 - **Diagnóstico:** um teste em AJUSTES que confere chave, conexão, modelo, pastas e microfone ([OpenJarvis](https://github.com/open-jarvis/OpenJarvis)).
 - **Refazer resposta:** editar uma mensagem enviada e pedir de novo a partir dela (isair).
+- **Tarefas agendadas:** "todo dia às 9h, resumo de notícias". Como não há ninguém para confirmar, só ações de leitura (OpenJarvis).
+- **Selo local ou nuvem:** cada resposta mostra se o pedido saiu do computador (OpenJarvis, que prioriza o modelo local).
+- **Configurações prontas:** "só local", "rápido" ou "pesado" num clique no assistente de primeira execução (OpenJarvis).
+
+Fora: instalar habilidades de terceiros, porque roda código alheio no computador.
 
 Fora por ora, por custo alto e pouco ganho: acessórios do personagem, acesso pelo celular por QR Code e widgets na área de trabalho.
 
