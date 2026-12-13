@@ -92,6 +92,18 @@ QListWidget:focus {{ border-color: {ACCENT}; }}
 QListWidget::item {{ padding: 4px; }}
 QListWidget::item:selected {{ background: rgba(12, 36, 56, 0.82); color: {TEXTO}; }}
 
+QScrollArea, QWidget#passos {{ background: transparent; border: none; }}
+QPushButton#passo {{ text-align: left; padding: 3px 6px; font-family: "{FONTE_TEXTO}";
+    font-size: 11px; font-weight: 400; letter-spacing: 0; border-color: transparent; }}
+QPushButton#passo:checked {{ background: rgba(12, 36, 56, 0.82); border-color: {borda}; }}
+QPlainTextEdit#detalhe {{ font-size: 11px; border-radius: 6px; padding: 2px; }}
+QSpinBox {{ background: {painel}; border: 1px solid {borda}; border-radius: 6px; padding: 4px; }}
+QSpinBox:focus {{ border-color: {ACCENT}; }}
+QRadioButton::indicator {{ width: 12px; height: 12px; border: 1px solid {ACCENT};
+    border-radius: 7px; }}
+QRadioButton::indicator:checked {{ background: {ACCENT}; }}
+QRadioButton:focus {{ color: {ACCENT_FORTE}; }}
+
 QPushButton {{ background: {painel}; color: {ACCENT}; border: 1px solid {borda};
     border-radius: 8px; padding: 5px 14px; font-family: "{FONTE_TITULO}";
     font-weight: 600; letter-spacing: 1px; }}

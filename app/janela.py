@@ -1,5 +1,6 @@
 """Janela principal: cabeçalho, três colunas e barra de chat."""
 
+import json
 import logging
 import re
 import threading
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QTextEdit,
     QVBoxLayout,
@@ -27,7 +29,9 @@ from app.cabeca import Cabeca
 from app.config import NOMES_DE_PERFIL, eh_local
 from app.configuracoes import Configuracoes
 from app.confirmacao import Confirmacao
+from app.filtro import Achados, frase, ocultar, resumir
 from app.historico import Historico
+from app.linha_do_tempo import LinhaDoTempo
 from app.llm import conversar, criar_cliente, traduzir_erro
 from app.metricas import Monitor
 from app.paineis import (
@@ -38,8 +42,9 @@ from app.paineis import (
     brilho,
     painel_vazio,
 )
+from app.permissoes import Pergunta
 from app.segredos import obter_chave
-from app.skills import Contexto, Registro
+from app.skills import Contexto, Registro, resumir_argumentos
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +53,7 @@ PADRAO_PERFIL = re.compile(
     r"(?: o| a)?(?: perfil)? (rapido|pesado)$"
 )
 LARGURA_LATERAL = 210
+LIMITE_DO_DETALHE = 4000
 ESTADOS = {
     "ocioso": ("● SISTEMA ONLINE", tema.OK, "Ocioso"),
     "pensando": ("● PENSANDO", tema.ACCENT, "Pensando"),
@@ -63,20 +69,35 @@ def comando_de_perfil(texto: str) -> str | None:
     return achado.group(1) if achado else None
 
 
+def descrever_chamada(nome: str, argumentos: str | dict) -> tuple[str, str]:
+    """(linha curta, parâmetros completos) de uma chamada, já sem segredos."""
+    try:
+        dados = json.loads(argumentos or "{}") if isinstance(argumentos, str) else argumentos
+        seguros = resumir_argumentos(dados)
+    except (ValueError, AttributeError):
+        return f"{nome}(…)", "Argumentos inválidos."
+    curta = ", ".join(f'"{valor}"' for valor in seguros.values())
+    completa = "\n".join(f"{chave}: {valor}" for chave, valor in seguros.items())
+    return f"{nome}({curta})", completa
+
+
 class Pedido(QThread):
     """Roda fora da thread da janela: rede, ferramentas e a espera pela confirmação."""
 
     respondeu = Signal(str)
     falhou = Signal(str)
     recebeu = Signal(str)
-    usou_ferramenta = Signal(str)
-    pediu_confirmacao = Signal(str, str)
+    usou_ferramenta = Signal(str, object)  # nome e argumentos
+    terminou_ferramenta = Signal(bool, str)
+    ocultou = Signal(object)  # achados do filtro
+    pediu_confirmacao = Signal(object)  # Pergunta
 
     def __init__(self, tarefa: Callable[["Pedido"], tuple[bool, str]], parent: QWidget) -> None:
         super().__init__(parent)
         self._tarefa = tarefa
         self._decidido = threading.Event()
         self._autorizado = False
+        self._lembrar = False
         self.comando = False  # veio do modo COMANDO
         self.enviar_resposta = True
 
@@ -88,19 +109,21 @@ class Pedido(QThread):
         else:
             (self.respondeu if ok else self.falhou).emit(resposta)
 
-    def confirmar(self, resumo: str, detalhe: str) -> bool:
+    def confirmar(self, pergunta: Pergunta) -> tuple[bool, bool]:
         """Chamado nesta thread; espera a resposta da janela."""
         self._decidido.clear()
-        self._autorizado = False
-        self.pediu_confirmacao.emit(resumo, detalhe)
+        self._autorizado = self._lembrar = False
+        self.pediu_confirmacao.emit(pergunta)
         # Espera curta e repetida: fechar a janela precisa destravar a thread.
         while not self._decidido.wait(0.1):
             if self.isInterruptionRequested():
-                return False
-        return self._autorizado and not self.isInterruptionRequested()
+                return False, False
+        autorizado = self._autorizado and not self.isInterruptionRequested()
+        return autorizado, autorizado and self._lembrar
 
-    def responder(self, autorizado: bool) -> None:
+    def responder(self, autorizado: bool, lembrar: bool = False) -> None:
         self._autorizado = autorizado
+        self._lembrar = lembrar
         self._decidido.set()
 
 
@@ -126,9 +149,10 @@ class Janela(QWidget):
         self._pedido: Pedido | None = None
         self._confirmacao: Confirmacao | None = None
         self.registro = Registro()
-        self.contexto = Contexto()
         self._parcial = ""
+        self._achados: Achados = set()
         self.config = configuracao.carregar()
+        self.contexto = Contexto(self.config.modo_confirmacao)
 
         self.cabeca = Cabeca()
         self.historico = Historico(animar=not self.cabeca.reduzir_movimento)
@@ -247,9 +271,8 @@ class Janela(QWidget):
 
         direita = QVBoxLayout()
         direita.setSpacing(10)
-        direita.addWidget(
-            painel_vazio("Linha do tempo", "Os passos do pedido vão aparecer aqui."), stretch=1
-        )
+        self.linha_do_tempo = LinhaDoTempo(animar)
+        direita.addWidget(self.linha_do_tempo, stretch=2)
         direita.addWidget(painel_vazio("Notificações", "Nenhuma notificação."), stretch=1)
 
         colunas = QHBoxLayout()
@@ -276,9 +299,15 @@ class Janela(QWidget):
         self.botao = QPushButton("ENVIAR")
         self.botao.setFixedHeight(48)
         self.botao.clicked.connect(self.enviar)
+        self.selo = QPushButton()
+        self.selo.setFixedHeight(48)
+        self.selo.setToolTip("Ver o que foi mascarado antes de ir ao modelo")
+        self.selo.clicked.connect(self.mostrar_ocultados)
+        self.selo.hide()
         barra = QHBoxLayout()
         barra.addWidget(seta)
         barra.addWidget(self.entrada)
+        barra.addWidget(self.selo)
         barra.addWidget(self.botao)
         return barra
 
@@ -309,6 +338,9 @@ class Janela(QWidget):
             return
 
         self.contexto.permitir_urls_do_texto(texto)
+        self.linha_do_tempo.limpar()
+        self._achados = set()
+        self.selo.hide()
         if self.modo_comando.isChecked():
             self._executar_comando(texto)
         else:
@@ -316,6 +348,7 @@ class Janela(QWidget):
 
     def _perguntar_ao_modelo(self) -> None:
         historico, perfil = self.historico.para_llm(), self.config.perfil_ativo
+        perfis = tuple(self.config.perfis.values())
 
         def tarefa(pedido: Pedido) -> tuple[bool, str]:
             resposta = conversar(
@@ -325,12 +358,16 @@ class Janela(QWidget):
                 registro=self.registro,
                 contexto=self.contexto,
                 confirmar=pedido.confirmar,
-                ao_usar_ferramenta=lambda nome, _: pedido.usou_ferramenta.emit(nome),
+                ao_usar_ferramenta=pedido.usou_ferramenta.emit,
+                ao_terminar_ferramenta=pedido.terminou_ferramenta.emit,
+                ao_ocultar=pedido.ocultou.emit,
+                conhecidos=tuple(chave for p in perfis if (chave := obter_chave(p)[0])),
                 ao_receber_texto=pedido.recebeu.emit,
                 cancelado=pedido.isInterruptionRequested,
             )
             return True, resposta
 
+        self.linha_do_tempo.adicionar("pensando")
         self._iniciar(Pedido(tarefa, self))
 
     def _iniciar(self, pedido: Pedido) -> None:
@@ -340,6 +377,8 @@ class Janela(QWidget):
         self._ocupar(True)
         pedido.recebeu.connect(self._ao_receber)
         pedido.usou_ferramenta.connect(self._ao_usar_ferramenta)
+        pedido.terminou_ferramenta.connect(self._ao_terminar_ferramenta)
+        pedido.ocultou.connect(self._ao_ocultar)
         pedido.pediu_confirmacao.connect(self._ao_pedir_confirmacao)
         # Métodos (e não lambdas) garantem a execução na thread da janela.
         pedido.respondeu.connect(self._ao_responder)
@@ -362,6 +401,7 @@ class Janela(QWidget):
             dialogo = Configuracoes(self.config, self)
             dialogo.exec()
             dialogo.deleteLater()
+            self.contexto.modo = self.config.modo_confirmacao
             self.entrada.setFocus()
 
     def _executar_comando(self, texto: str) -> None:
@@ -375,8 +415,10 @@ class Janela(QWidget):
         nome, argumentos = comando
 
         def tarefa(pedido: Pedido) -> tuple[bool, str]:
-            pedido.usou_ferramenta.emit(nome)
-            return self.registro.executar(nome, argumentos, self.contexto, pedido.confirmar)
+            pedido.usou_ferramenta.emit(nome, argumentos)
+            ok, mensagem = self.registro.executar(nome, argumentos, self.contexto, pedido.confirmar)
+            pedido.terminou_ferramenta.emit(ok, mensagem)
+            return ok, mensagem
 
         pedido = Pedido(tarefa, self)
         pedido.comando = True
@@ -391,31 +433,64 @@ class Janela(QWidget):
         self._parcial += pedaco
         self.historico.mostrar_parcial(self._parcial)
 
-    @Slot(str)
-    def _ao_usar_ferramenta(self, nome: str) -> None:
+    @Slot(str, object)
+    def _ao_usar_ferramenta(self, nome: str, argumentos: object) -> None:
         self._parcial = ""  # o texto anterior à ferramenta não faz parte da resposta
         self.cabeca.mostrar_ferramenta(nome)
         self.estado_agente.setText(f"Executando {nome}")
+        self.linha_do_tempo.concluir("ok")  # o "pensando" que levou à chamada
+        chamada, parametros = descrever_chamada(nome, argumentos)
+        self.linha_do_tempo.adicionar(chamada, detalhe=parametros)
 
-    @Slot(str, str)
-    def _ao_pedir_confirmacao(self, resumo: str, detalhe: str) -> None:
+    @Slot(bool, str)
+    def _ao_terminar_ferramenta(self, ok: bool, resultado: str) -> None:
+        passo = next(
+            (p for p in reversed(self.linha_do_tempo.passos) if p.estado == "andamento"), None
+        )
+        if passo is not None:
+            anterior = passo.detalhe.toPlainText().removeprefix(passo.texto).strip()
+            texto = ocultar(resultado)[:LIMITE_DO_DETALHE]
+            detalhe = f"{anterior}\n\nResultado ({'ok' if ok else 'falhou'}):\n{texto}"
+            self.linha_do_tempo.concluir("ok" if ok else "falha", detalhe.strip())
+        if self._pedido is not None and not self._pedido.comando:
+            self.linha_do_tempo.adicionar("pensando")
+
+    @Slot(object)
+    def _ao_ocultar(self, achados: Achados) -> None:
+        self._achados = achados
+        self.selo.setText(frase(len(achados)))
+        self.selo.show()
+
+    def mostrar_ocultados(self) -> None:
+        QMessageBox.information(
+            self,
+            "Segredos ocultados",
+            f"Mascarado antes de ir ao modelo neste pedido: {resumir(self._achados)}.",
+        )
+
+    @Slot(object)
+    def _ao_pedir_confirmacao(self, pergunta: Pergunta) -> None:
         pedido = self._pedido
         if pedido is None or pedido.isInterruptionRequested():
             return
         self._definir_estado("confirmacao")
-        self._confirmacao = Confirmacao(resumo, detalhe, self)
+        self._confirmacao = Confirmacao(pergunta, len(self._achados), self)
         autorizado = self._confirmacao.exec() == QDialog.DialogCode.Accepted
+        lembrar = autorizado and self._confirmacao.lembrar
         self._confirmacao.deleteLater()
         self._confirmacao = None
         self._definir_estado("pensando")
-        pedido.responder(autorizado)
+        pedido.responder(autorizado, lembrar)
 
     @Slot(str)
     def _ao_responder(self, resposta: str) -> None:
+        if not self._pedido.comando:
+            self.linha_do_tempo.concluir("ok", ocultar(resposta)[:LIMITE_DO_DETALHE], "resposta")
         self._concluir(resposta, "ocioso", self._pedido.enviar_resposta)
 
     @Slot(str)
     def _ao_falhar(self, mensagem: str) -> None:
+        self.linha_do_tempo.concluir("falha", ocultar(mensagem)[:LIMITE_DO_DETALHE], "falhou")
         if self._parcial:
             self.historico.adicionar("assistant", self._parcial, enviar=False)
         if self._pedido is not None and self._pedido.comando:  # o pedido recusado sai do contexto

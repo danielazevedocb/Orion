@@ -235,3 +235,6 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Arquivos: o Orion só acessa `Documentos\Orion`; cria apenas arquivos de texto, sem sobrescrever nem apagar |
 | 2026-12-12 | Busca na web com `ddgs` (sem chave, não oficial); páginas só abrem se o endereço veio de uma busca ou do usuário, e a rede local é bloqueada |
 | 2026-12-12 | Habilidades em `app/skills/` (um arquivo cada, descoberto sozinho) e ferramentas em `app/tools/`; ação que não é de leitura só roda com confirmação |
+| 2026-12-12 | Confirmação: modos Rigoroso, Equilibrado (padrão) e Mínimo. Só *Altera* pode ser lembrada, por ação e até o app fechar. O Mínimo foi mantido, com aviso, e o critério do RF-10 passou a valer para Rigoroso e Equilibrado. Substitui a regra anterior de sempre confirmar |
+| 2026-12-12 | Filtro de segredos por padrões, aplicado a tudo o que vai ao LLM e ao log; não reconhece todo segredo |
+| 2026-12-12 | Log em `%LOCALAPPDATA%\Orion\logs\`, com retenção de 30 dias (configurável); o conteúdo de arquivos e páginas não é gravado |

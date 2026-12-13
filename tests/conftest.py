@@ -1,5 +1,7 @@
 """Isola os testes: nada toca o Gerenciador de Credenciais nem o %APPDATA% reais."""
 
+import os
+
 import keyring
 import pytest
 from keyring.backend import KeyringBackend
@@ -8,6 +10,9 @@ from keyring.errors import PasswordDeleteError
 from app import janela
 from app.metricas import Gpu, Metricas
 from app.tools import arquivos
+
+# No nível do módulo: há testes que criam o QApplication já na importação.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 class MonitorFalso:
@@ -42,6 +47,7 @@ def cofre(monkeypatch, tmp_path):
     falso = CofreEmMemoria()
     keyring.set_keyring(falso)
     monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     monkeypatch.setattr(janela, "Monitor", MonitorFalso)

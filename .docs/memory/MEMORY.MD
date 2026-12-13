@@ -1,6 +1,6 @@
 # Orion — memória do projeto
 
-Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 4 do roadmap concluídas. Detalhes nos documentos; aqui só o resumo.
+Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 5 do roadmap concluídas. Detalhes nos documentos; aqui só o resumo.
 
 ## Decisões (2026-12-12)
 
@@ -13,15 +13,15 @@ Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 4 do roadmap concluídas.
 - Chaves no `keyring` (por perfil e provedor). O `.env` é só reserva de desenvolvimento.
 - Uma ferramenta por vez, com teste isolado.
 - Arquivos só em `Documentos\Orion`; busca na web com `ddgs`, sem chave.
+- Confirmação em três modos; só *Altera* é lembrada, por ação, até o app fechar.
 
 Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisões).
 
 ## Próximo passo
 
-Fase 5: modos de confirmação, filtro de segredos, logs em arquivo e linha do tempo do agente ([v1, Roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
+Fechar os itens da v1 fora do roadmap: exportar e importar, aba Aparência, assistente de primeira execução, painel de notificações, modo offline (RF-11) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
 
 ## Pendências
 
-- v1: confirmações que podem ser lembradas por sessão ([questões v1](../01-ORION-v1.md#questoes-v1)).
 - v2: Outlook clássico ou novo, voz em português, vault a importar, pasta do Cérebro, disco dos modelos ([questões v2](../02-ORION-v2.md#questoes-v2)).
 - v3: site de suporte, máquinas remotas, pastas e contas do mapa, fase do mapa, `gh` CLI ([questões v3](../03-ORION-v3.md#questoes-v3)).

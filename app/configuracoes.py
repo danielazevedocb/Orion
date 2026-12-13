@@ -6,6 +6,7 @@ from dataclasses import replace
 from keyring.errors import KeyringError
 from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -16,15 +17,26 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QRadioButton,
+    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from app import config as configuracao
-from app import segredos
-from app.config import NOMES_DE_PERFIL, SUGESTOES_DE_MODELO, Config, Perfil, erro_na_url
+from app import registros, segredos
+from app.config import (
+    NOMES_DE_PERFIL,
+    RETENCAO_MAXIMA,
+    SUGESTOES_DE_MODELO,
+    Config,
+    Perfil,
+    erro_na_url,
+)
 from app.llm import testar_conexao, traduzir_erro
+from app.permissoes import MODOS, Modo
+from app.tools import abrir_app, arquivos
 
 log = logging.getLogger(__name__)
 
@@ -154,6 +166,52 @@ class CamposDoPerfil(QGroupBox):
             self.remover()
 
 
+class AbaSeguranca(QWidget):
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        confirmacao = QGroupBox("Modo de confirmação")
+        coluna = QVBoxLayout(confirmacao)
+        self.modos: dict[Modo, QRadioButton] = {}
+        for modo, (rotulo, explicacao) in MODOS.items():
+            botao = QRadioButton(rotulo)
+            botao.setChecked(modo is config.modo_confirmacao)
+            botao.setAccessibleDescription(explicacao)
+            self.modos[modo] = botao
+            coluna.addWidget(botao)
+            coluna.addWidget(self._apoio(explicacao, "aviso" if modo is Modo.MINIMO else "apoio"))
+        coluna.addWidget(self._apoio("Ações irreversíveis sempre pedem confirmação."))
+
+        permitido = QGroupBox("O que o Orion pode acessar")
+        listas = QVBoxLayout(permitido)
+        listas.addWidget(self._apoio(f"Pasta: {arquivos.raiz()}"))
+        listas.addWidget(self._apoio(f"Programas: {', '.join(abrir_app.APLICATIVOS)}"))
+
+        logs = QGroupBox("Logs")
+        formulario = QFormLayout(logs)
+        self.retencao = QSpinBox()
+        self.retencao.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.retencao.setRange(1, RETENCAO_MAXIMA)
+        self.retencao.setSuffix(" dias")
+        self.retencao.setValue(config.retencao_dias)
+        formulario.addRow("Guardar por", self.retencao)
+        formulario.addRow(self._apoio(f"Em {registros.pasta()}. Vale na próxima abertura."))
+
+        layout = QVBoxLayout(self)
+        for grupo in (confirmacao, permitido, logs):
+            layout.addWidget(grupo)
+        layout.addStretch()
+
+    @staticmethod
+    def _apoio(texto: str, estilo: str = "apoio") -> QLabel:
+        rotulo = QLabel(texto)
+        rotulo.setObjectName(estilo)
+        rotulo.setWordWrap(True)
+        return rotulo
+
+    def modo(self) -> Modo:
+        return next(modo for modo, botao in self.modos.items() if botao.isChecked())
+
+
 class Configuracoes(QDialog):
     def __init__(self, config: Config, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -169,6 +227,8 @@ class Configuracoes(QDialog):
             lado_a_lado.addWidget(campos, stretch=1)
         abas = QTabWidget()
         abas.addTab(aba, "LLM")
+        self.seguranca = AbaSeguranca(config)
+        abas.addTab(self.seguranca, "Segurança")
 
         self.estado = QLabel()
         self.estado.setObjectName("apoio")
@@ -192,7 +252,12 @@ class Configuracoes(QDialog):
             if problema := campos.problema():
                 self.estado.setText(f"✖ Perfil {NOMES_DE_PERFIL[nome]}: {problema}")
                 return False
-        novo = replace(self.config, perfis={n: c.perfil() for n, c in self.campos.items()})
+        novo = replace(
+            self.config,
+            perfis={n: c.perfil() for n, c in self.campos.items()},
+            modo_confirmacao=self.seguranca.modo(),
+            retencao_dias=self.seguranca.retencao.value(),
+        )
         try:
             for nome, campos in self.campos.items():
                 if chave := campos.chave.text().strip():
@@ -203,6 +268,8 @@ class Configuracoes(QDialog):
             self.estado.setText("✖ Não consegui salvar. Veja os detalhes no terminal.")
             return False
         self.config.perfis = novo.perfis
+        self.config.modo_confirmacao = novo.modo_confirmacao
+        self.config.retencao_dias = novo.retencao_dias
         for campos in self.campos.values():
             campos.chave.clear()
             campos.atualizar_origem()

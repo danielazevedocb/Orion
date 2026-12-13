@@ -10,9 +10,10 @@ import pkgutil
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from enum import Enum
 from urllib.parse import urlsplit
 
+from app.filtro import ocultar
+from app.permissoes import Modo, Nivel, Pergunta, pode_lembrar, precisa_confirmar
 from app.tools import ErroDeFerramenta
 
 log = logging.getLogger(__name__)
@@ -21,17 +22,21 @@ _URL = re.compile(r"https?://[^\s<>\"']+")
 _SEM_AUTORIZACAO = "O usuário não autorizou esta ação. Não tente de novo."
 
 
-class Nivel(Enum):
-    LEITURA = "Leitura"
-    ALTERA = "Altera"
-    IRREVERSIVEL = "Irreversível ou externo"
+def resumir_argumentos(dados: dict) -> dict:
+    """Para o log e a linha do tempo: sem segredos, e o conteúdo de arquivos só pelo tamanho."""
+    return {
+        chave: f"<{len(str(valor))} caracteres>" if chave == "conteudo" else ocultar(str(valor))
+        for chave, valor in dados.items()
+    }
 
 
 class Contexto:
-    """O que vale durante a sessão: os endereços que podem ser abertos."""
+    """O que vale durante a sessão: endereços abertos, modo de confirmação e o que foi lembrado."""
 
-    def __init__(self) -> None:
+    def __init__(self, modo: Modo = Modo.EQUILIBRADO) -> None:
         self.urls: set[str] = set()
+        self.modo = modo
+        self.lembradas: set[str] = set()  # nomes de ações; nunca vai para o disco
 
     @staticmethod
     def normalizar(url: str) -> str:
@@ -88,9 +93,12 @@ def descobrir() -> list[Habilidade]:
     ]
 
 
-def negar(resumo: str, detalhe: str) -> bool:
-    """Sem tela de confirmação, nada que altera é executado."""
-    return False
+Confirmar = Callable[[Pergunta], tuple[bool, bool]]  # devolve (autorizado, lembrar)
+
+
+def negar(pergunta: Pergunta) -> tuple[bool, bool]:
+    """Sem tela de confirmação, nada que precise dela é executado."""
+    return False, False
 
 
 class Registro:
@@ -137,7 +145,7 @@ class Registro:
         nome: str,
         argumentos: str | dict,
         contexto: Contexto,
-        confirmar: Callable[[str, str], bool] = negar,
+        confirmar: Confirmar = negar,
     ) -> tuple[bool, str]:
         acao = self.acoes.get(nome)
         if acao is None:
@@ -155,36 +163,53 @@ class Registro:
             campos = ", ".join(acao.parametros) or "nenhum"
             return False, f"Argumentos inválidos. Campos aceitos: {campos}."
 
-        # O conteúdo de arquivos não vai para o log, só o tamanho.
-        registro = {k: f"<{len(v)} caracteres>" if k == "conteudo" else v for k, v in dados.items()}
-        log.info("%s %.300r", nome, registro)
+        log.info("%s %.300r", nome, resumir_argumentos(dados))
         try:
-            if acao.nivel is not Nivel.LEITURA:
-                if acao.preparar is None:
-                    resumo, detalhe = f"Executar {nome}", repr(dados)
-                else:
-                    resumo, detalhe = acao.preparar(dados)
-                if not confirmar(f"{resumo}\nNível: {acao.nivel.value}", detalhe):
-                    log.info("%s não autorizado", nome)
-                    return False, _SEM_AUTORIZACAO
+            if not self._autorizar(acao, dados, contexto, confirmar):
+                log.info("%s não autorizado", nome)
+                return False, _SEM_AUTORIZACAO
             ok, mensagem = acao.executar(dados, contexto)
         except ErroDeFerramenta as erro:
             ok, mensagem = False, str(erro)
         except Exception:  # uma ferramenta com defeito não derruba o pedido
             log.exception("%s falhou", nome)
-            ok, mensagem = False, "A ferramenta falhou. Veja os detalhes no terminal."
-        log.info("%s %s (%d caracteres)", nome, "ok" if ok else "falhou", len(mensagem))
+            ok, mensagem = False, "A ferramenta falhou. Veja os detalhes no log."
+        # Conteúdo de arquivos e da web não é copiado para o log.
+        resultado = f"<{len(mensagem)} caracteres>" if ok and acao.externo else ocultar(mensagem)
+        log.info("%s %s: %.500s", nome, "ok" if ok else "falhou", resultado)
         return ok, mensagem
+
+    def _autorizar(self, acao: Acao, dados: dict, contexto: Contexto, confirmar: Confirmar) -> bool:
+        lembrada = acao.nome in contexto.lembradas
+        if not precisa_confirmar(contexto.modo, acao.nivel, lembrada):
+            if acao.nivel is not Nivel.LEITURA:
+                log.info("%s sem confirmação (modo %s)", acao.nome, contexto.modo)
+            return True
+        if acao.preparar is None:
+            resumo, detalhe = f"Executar {acao.nome}", repr(dados)
+        else:
+            resumo, detalhe = acao.preparar(dados)
+        oferecer = pode_lembrar(contexto.modo, acao.nivel)
+        autorizado, lembrar = confirmar(
+            Pergunta(resumo, detalhe, acao.nivel, contexto.modo, oferecer)
+        )
+        log.info("%s %s pelo usuário", acao.nome, "autorizado" if autorizado else "recusado")
+        if autorizado and lembrar and oferecer:
+            contexto.lembradas.add(acao.nome)
+        return autorizado
 
     def para_modelo(
         self,
         nome: str,
         argumentos: str,
         contexto: Contexto,
-        confirmar: Callable[[str, str], bool] = negar,
+        confirmar: Confirmar = negar,
+        ao_terminar: Callable[[bool, str], None] | None = None,
     ) -> tuple[bool, str]:
         """Resultado como o LLM deve recebê-lo: conteúdo de fora vai marcado como dado."""
         ok, mensagem = self.executar(nome, argumentos, contexto, confirmar)
+        if ao_terminar:
+            ao_terminar(ok, mensagem)
         if not ok:
             return False, f"Erro: {mensagem}"
         if nome in self.acoes and self.acoes[nome].externo:

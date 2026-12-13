@@ -8,6 +8,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.permissoes import Modo
+
 log = logging.getLogger(__name__)
 
 URL_NVIDIA = "https://integrate.api.nvidia.com/v1"
@@ -19,6 +21,8 @@ SUGESTOES_DE_MODELO = (
 )
 NOMES_DE_PERFIL = {"rapido": "Rápido", "pesado": "Pesado"}
 _HOSTS_LOCAIS = {"localhost", "127.0.0.1", "::1"}
+RETENCAO_PADRAO = 30  # dias de log
+RETENCAO_MAXIMA = 365
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,8 @@ class Perfil:
 class Config:
     perfis: dict[str, Perfil]
     ativo: str = "rapido"
+    modo_confirmacao: Modo = Modo.EQUILIBRADO
+    retencao_dias: int = RETENCAO_PADRAO
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -89,6 +95,12 @@ def carregar() -> Config:
             config.perfis[nome] = Perfil(nome, url, modelo, ferramentas)
         if dados["ativo"] in NOMES_DE_PERFIL:
             config.ativo = dados["ativo"]
+        # Campos novos são opcionais: um arquivo antigo não pode perder os perfis.
+        if dados.get("modo_confirmacao") in list(Modo):
+            config.modo_confirmacao = Modo(dados["modo_confirmacao"])
+        dias = dados.get("retencao_dias")
+        if type(dias) is int and 1 <= dias <= RETENCAO_MAXIMA:
+            config.retencao_dias = dias
     except FileNotFoundError:
         pass
     except (OSError, ValueError, KeyError, TypeError):
@@ -102,6 +114,8 @@ def salvar(config: Config) -> None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     dados = {
         "ativo": config.ativo,
+        "modo_confirmacao": config.modo_confirmacao.value,
+        "retencao_dias": config.retencao_dias,
         "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},
     }
     descritor, temporario = tempfile.mkstemp(dir=destino.parent, suffix=".tmp")

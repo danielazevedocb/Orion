@@ -2,7 +2,7 @@
 
 Assistente desktop para Windows que entende pedidos em linguagem natural e executa ações no computador. Feito em Python e PySide6.
 
-**Status:** v1 em desenvolvimento. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável, os painéis de CPU, RAM e GPU e três habilidades: abrir aplicativos, arquivos e busca na web.
+**Status:** v1 em desenvolvimento. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável, os painéis de CPU, RAM e GPU, três habilidades (abrir aplicativos, arquivos e busca na web), confirmação por níveis, filtro de segredos, log e linha do tempo do agente.
 
 ## Requisitos
 
@@ -39,9 +39,25 @@ O cabeçalho tem dois modos. **COMANDO** usa comandos fixos, sem IA nem chave. *
 | Pesquisar na web | `pesquisar previsão do tempo em Fortaleza` |
 | Ler página | `ler página https://exemplo.com` |
 
-**Arquivos:** o Orion só enxerga `Documentos\Orion`. Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, e o filtro de segredos ainda não existe: não guarde senhas nessa pasta.
+**Arquivos:** o Orion só enxerga `Documentos\Orion`. Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, depois do filtro de segredos. O filtro não reconhece tudo: não guarde senhas nessa pasta.
 
 **Web:** a busca usa a biblioteca `ddgs` (DuckDuckGo e outros buscadores), sem chave; por não ser uma API oficial, pode falhar. Páginas só são abertas se o endereço veio de uma busca ou foi digitado por você, e endereços da rede local são bloqueados.
+
+## Segurança
+
+**Confirmação** (AJUSTES, aba Segurança):
+
+| Modo | O que confirma |
+|---|---|
+| Rigoroso | Tudo o que não for só leitura, toda vez |
+| Equilibrado (padrão) | O que altera algo, com a opção de lembrar até fechar o app, e o irreversível |
+| Mínimo | Só o irreversível ou externo |
+
+**Filtro de segredos:** chaves, senhas, CPF, CNPJ e números de cartão são mascarados antes de irem ao modelo, e o selo `🔒 segredos ocultados` mostra quantos. Um arquivo criado pelo modelo recebe a marca (por exemplo `[CPF oculto]`), não o valor. É uma proteção por padrões: um segredo em formato desconhecido passa.
+
+**Log:** cada ação é registrada em `%LOCALAPPDATA%\Orion\logs\`, por 30 dias (configurável). O conteúdo de arquivos e páginas não é gravado; comandos, consultas de busca, caminhos e endereços são.
+
+**Linha do tempo:** a coluna direita mostra os passos do pedido atual; clique em um passo para ver os detalhes.
 
 ## Chave e perfis
 

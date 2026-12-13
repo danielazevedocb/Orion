@@ -326,8 +326,10 @@ def test_criar_arquivo_espera_a_confirmacao(janela_falsa, monkeypatch, pasta_ori
     pedidos = []
 
     class Dialogo:
-        def __init__(self, resumo, detalhe, parent):
-            pedidos.append((resumo, detalhe))
+        lembrar = False
+
+        def __init__(self, pergunta, ocultados, parent):
+            pedidos.append(pergunta)
 
         def exec(self):
             return 1 if autorizar else 0
@@ -339,7 +341,7 @@ def test_criar_arquivo_espera_a_confirmacao(janela_falsa, monkeypatch, pasta_ori
 
     enviar("criar arquivo notas.txt com comprar café")
 
-    assert "Nível: Altera" in pedidos[0][0] and pedidos[0][1] == "comprar café"
+    assert pedidos[0].nivel is Nivel.ALTERA and pedidos[0].detalhe == "comprar café"
     assert (pasta_orion / "notas.txt").exists() is autorizar
 
 

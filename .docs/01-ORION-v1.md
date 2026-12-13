@@ -136,7 +136,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | RF-03 Agente | "Abre o Bloco de Notas" chama a ferramenta correta e abre o programa em até 3 s após a resposta do LLM |
 | RF-04 Ferramentas | Cada ferramenta tem teste isolado, nível de permissão e entrada no log |
 | RF-07 Painéis | CPU, RAM e GPU atualizam a cada 1 s. CPU, RAM e VRAM com erro menor que 2 pontos percentuais em relação ao Gerenciador de Tarefas; uso de GPU igual ao do NVML (`nvidia-smi`), que pode divergir do Gerenciador |
-| RF-10 Permissões | Nenhuma ação de nível *Altera* ou *Irreversível* roda sem confirmação |
+| RF-10 Permissões | Nos modos Rigoroso e Equilibrado, nenhuma ação *Altera* roda sem confirmação (no Equilibrado, salvo se lembrada na sessão); ação *Irreversível* pede confirmação em todos os modos |
 | RF-11 Erros | Com a rede desligada, o app mostra o aviso em até 5 s e segue respondendo comandos locais |
 | RF-14 Modos | No modo Comando direto, "abrir Chrome" funciona com a internet desligada |
 | RF-15 Habilidades | Uma habilidade nova é adicionada criando um arquivo em `skills/`, sem alterar o núcleo |
@@ -161,9 +161,9 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | 2 | LLM da NVIDIA respondendo em texto e tela de configurações (perfis Rápido e Pesado) | ✔ concluída, com streaming e chave no `keyring` (antecipada da fase 5) |
 | 3 | Painéis de CPU, RAM e GPU | ✔ concluída |
 | 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web | ✔ concluída, com confirmação para criar arquivos (antecipada da fase 5) |
-| 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ◐ parcial: chave no `keyring` (feita na fase 2), lista de programas permitidos e logs no terminal, cartão de confirmação básico |
+| 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ✔ concluída: três modos de confirmação, filtro de segredos, log em arquivo e linha do tempo |
 
-Situação em 2026-12-12. Do RF-09, já é possível ver, editar, apagar e limpar o histórico; faltam o limite por tokens, o resumo automático e o filtro de dados sensíveis.
+Situação em 2026-12-12. Do RF-09, já é possível ver, editar, apagar e limpar o histórico; faltam o limite por tokens e o resumo automático; dados sensíveis são mascarados antes de ir ao LLM, e o histórico não é gravado em disco.
 
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
@@ -188,7 +188,7 @@ Regra de cada fase: ferramenta testada sozinha → registrada → testada por te
 2. ~~LLM local~~ — **decidido:** perfil opcional; RTX 3060 8 GB VRAM, 16 GB RAM.
 3. ~~Orçamento~~ — **decidido:** só modelos gratuitos por ora; pronto para modelo pago depois.
 4. ~~Quais pastas são permitidas e quais ficam sempre bloqueadas para o Orion?~~ **decidido:** só `Documentos\Orion`; todo o resto fica bloqueado *(ver [Índice](00-ORION-Indice.md#10-registro-de-decisões))*.
-5. Qual nível de confirmação o usuário aceita lembrar por sessão (se algum)?
+5. ~~Qual nível de confirmação o usuário aceita lembrar por sessão (se algum)?~~ **decidido:** só *Altera*, por ação, no modo Equilibrado, até o app fechar *(ver [Índice](00-ORION-Indice.md#10-registro-de-decisões))*.
 6. ~~Modelo do perfil Pesado~~ — **decidido:** `nvidia/nemotron-3-ultra-550b-a55b` (8/8 no teste de tool calling, 1 a 4 s), porque o Nemotron 3 Super foi descontinuado (HTTP 410). A escolha é feita em AJUSTES; numa instalação nova, o Pesado ainda vem com o modelo do Rápido.
 
 ## 8. Inspirações (v1)
@@ -387,7 +387,7 @@ QPushButton:hover { background: rgba(12, 36, 56, 0.82); border-color: #2DD9FF; }
 - [ ] Estados da cabeça (ocioso, pensando, executando, confirmação, erro)
 - [ ] Painéis de Hora, Sistema, GPU, Agentes, Linha do tempo e Notificações
 - [x] Barra de chat inferior com botão Enviar
-- [ ] Cartão de confirmação com nível e selo de segredos ocultados
+- [x] Cartão de confirmação com nível e selo de segredos ocultados
 - [ ] Tela de configurações (LLM, Segurança, Aparência), com exportar e importar
 - [ ] Assistente de primeira execução (4 passos)
 - [ ] Estados vazios e de erro em todos os painéis
