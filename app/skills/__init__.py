@@ -78,6 +78,8 @@ class Acao:
     preparar: Callable[[dict], tuple[str, str]] | None = None  # (resumo, detalhe)
     externo: bool = False  # o resultado é conteúdo de terceiros
     ordem: int = 50
+    # Para parâmetros que mudam com o app aberto; vale no lugar de `parametros` no esquema.
+    parametros_atuais: Callable[[], dict[str, dict]] | None = None
 
 
 @dataclass(frozen=True)
@@ -122,7 +124,9 @@ class Registro:
                     "description": a.descricao,
                     "parameters": {
                         "type": "object",
-                        "properties": a.parametros,
+                        "properties": a.parametros_atuais()
+                        if a.parametros_atuais
+                        else a.parametros,
                         "required": list(a.obrigatorios),
                     },
                 },

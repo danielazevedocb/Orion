@@ -3,7 +3,12 @@
 import re
 
 from app.skills import Acao, Habilidade, Nivel
-from app.tools.abrir_app import APLICATIVOS, abrir_app
+from app.tools.abrir_app import APLICATIVOS, abrir_app, nomes
+
+
+def _parametros() -> dict[str, dict]:
+    return {"nome": {"type": "string", "enum": nomes()}}
+
 
 HABILIDADE = Habilidade(
     "Aplicativos",
@@ -20,6 +25,7 @@ HABILIDADE = Habilidade(
             comandos=(re.compile(r"(?:abrir|abre|abra)\s+(?P<nome>.+)$", re.IGNORECASE),),
             exemplo="abrir calculadora",
             ordem=10,
+            parametros_atuais=_parametros,
         ),
     ),
 )

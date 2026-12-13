@@ -16,13 +16,14 @@ Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 5 do roadmap concluídas.
 - Pasta não liberada gera cartão; só o usuário escolhe a pasta, nunca o caminho pedido pelo modelo.
 - Confirmação em três modos; só *Altera* é lembrada, por ação, até o app fechar.
 - Troca automática de perfil (RF-11): opcional, só no pedido em que o provedor falhou, nunca depois de uma ferramenta.
+- Programas: cinco padrão fixos mais os `.exe` que o usuário liberar; terminais e interpretadores bloqueados.
 - Apagar todos os dados remove também o `config.json` e fecha o app; arquivos do usuário ficam.
 
 Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisões).
 
 ## Próximo passo
 
-Fechar os itens da v1 fora do roadmap: lista editável de programas permitidos (D6) e os ajustes de D9 (30/60 fps, entrada dos painéis, transição de cor) ([v1](../01-ORION-v1.md#design-da-v1)). RF-12 (custos e uso) espera um modelo pago.
+Fechar os itens da v1 fora do roadmap: os ajustes de D9 (30/60 fps, entrada dos painéis, transição de cor) ([v1](../01-ORION-v1.md#design-da-v1)). RF-12 (custos e uso) espera um modelo pago.
 
 ## Pendências
 

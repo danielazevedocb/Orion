@@ -10,7 +10,7 @@ from app import registros, segredos
 from app.config import NOMES_DE_PERFIL, Config, erro_na_url, host
 from app.filtro import ocultar
 from app.permissoes import MODOS
-from app.tools import arquivos
+from app.tools import abrir_app, arquivos
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +49,10 @@ def exportar(config: Config, destino: Path) -> None:
 
 
 def ler_exportacao(origem: Path) -> tuple[Config, list[str]]:
-    """(configuração, pastas recusadas). O arquivo é entrada externa: na dúvida, nada muda."""
+    """(configuração, pastas e programas recusados).
+
+    O arquivo é entrada externa: na dúvida, nada muda.
+    """
     try:
         with origem.open("rb") as arquivo:
             bruto = arquivo.read(TAMANHO_MAXIMO + 1)
@@ -67,8 +70,16 @@ def ler_exportacao(origem: Path) -> tuple[Config, list[str]]:
         if not isinstance(pastas, list):
             raise invalido
         pedidas = [str(pasta) for pasta in pastas]
+        programas = conteudo.get("programas_extras", {})
+        if not isinstance(programas, dict):
+            raise invalido
         textos = [*pedidas, *(v for p in novo.perfis.values() for v in (p.url, p.modelo))]
-        if len(pedidas) > PASTAS_MAXIMAS or not all(map(_cabe_no_resumo, textos)):
+        textos += [str(texto) for par in programas.items() for texto in par]
+        if (
+            len(pedidas) > PASTAS_MAXIMAS
+            or len(programas) > abrir_app.PROGRAMAS_MAXIMOS
+            or not all(map(_cabe_no_resumo, textos))
+        ):
             raise invalido
         for perfil in novo.perfis.values():
             if erro_na_url(perfil.url) or not perfil.modelo.strip():
@@ -78,7 +89,14 @@ def ler_exportacao(origem: Path) -> tuple[Config, list[str]]:
     # As pastas valem para o outro computador: aqui passam pela mesma regra de liberação.
     aceitas = tuple(p for p in novo.pastas_extras if not arquivos.problema_na_pasta(p))
     recusadas = [p for p in pedidas if p not in aceitas]
-    return replace(novo, pastas_extras=aceitas), recusadas
+    liberados = tuple(
+        (nome, caminho)
+        for nome, caminho in novo.programas_extras
+        if abrir_app.problema_no_programa(nome, caminho) is None
+    )
+    aceitos = dict(liberados)
+    recusadas += [nome for nome in programas if nome not in aceitos]
+    return replace(novo, pastas_extras=aceitas, programas_extras=liberados), recusadas
 
 
 def resumir(novo: Config, recusadas: list[str]) -> str:
@@ -91,8 +109,10 @@ def resumir(novo: Config, recusadas: list[str]) -> str:
         linhas.append("Troca automática: ligada (um perfil responde pelo outro se ele falhar)")
     linhas.append(f"Confirmação: {MODOS[novo.modo_confirmacao][0]}")
     linhas.append(f"Pastas liberadas: {', '.join(novo.pastas_extras) or 'nenhuma'}")
+    programas = [f"{nome} ({caminho})" for nome, caminho in novo.programas_extras]
+    linhas.append(f"Programas liberados: {', '.join(programas) or 'só os padrão'}")
     if recusadas:
-        linhas.append(f"Pastas ignoradas (não valem neste computador): {', '.join(recusadas)}")
+        linhas.append(f"Ignorados (não podem ser liberados aqui): {', '.join(recusadas)}")
     return "\n".join(linhas)
 
 

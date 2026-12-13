@@ -32,12 +32,14 @@ O cabeçalho tem dois modos. **COMANDO** usa comandos fixos, sem IA nem chave. *
 
 | Habilidade | Exemplo no modo COMANDO |
 |---|---|
-| Abrir aplicativos (bloco de notas, calculadora, explorador de arquivos, paint, chrome) | `abrir calculadora` |
+| Abrir aplicativos (bloco de notas, calculadora, explorador de arquivos, paint, chrome e os que você liberar) | `abrir calculadora` |
 | Listar arquivos | `listar arquivos` |
 | Ler arquivo | `ler arquivo notas.txt` |
 | Criar arquivo | `criar arquivo notas.txt com comprar café` |
 | Pesquisar na web | `pesquisar previsão do tempo em Fortaleza` |
 | Ler página | `ler página https://exemplo.com` |
+
+**Programas:** além dos cinco padrão, dá para liberar outros em AJUSTES, aba Segurança, escolhendo o `.exe` e um nome (até 20). O Orion os abre sem argumentos e sem pedir confirmação, e o modelo vê só o nome. Terminais, interpretadores e ferramentas de sistema não podem ser liberados; atalhos, scripts e apps da Microsoft Store sem `.exe` acessível também não.
 
 **Arquivos:** o Orion enxerga `Documentos\Orion` e as pastas que você liberar em AJUSTES, aba Segurança (nelas, arquivos ocultos por ponto, como `.env`, ficam de fora). Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, depois do filtro de segredos. O filtro não reconhece tudo: não libere pastas com senhas.
 

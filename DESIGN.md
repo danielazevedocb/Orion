@@ -31,6 +31,7 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Sem conexão: "● MODO OFFLINE" em `warn` no cabeçalho, com TENTAR DE NOVO. Durante um pedido, vale o estado do pedido; cada nova tentativa e a troca automática de perfil viram notificação `warn`.
 - Medida sem valor: traço e a legenda "sem dados" na mesma linha, sem aumentar o painel.
 - Notificação com ação termina em "abrir AJUSTES" e responde a clique ou Enter.
+- Configurações abrem com 760 × 660 e a aba Segurança rola: as listas de pastas e programas crescem sem passar de uma tela de 720 px.
 - Janela minimizada pausa a animação; em segundo plano, cai para 10 quadros por segundo.
 
 ## Microcopy

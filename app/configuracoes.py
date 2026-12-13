@@ -1,6 +1,7 @@
 """Janela de configurações: abas LLM, Segurança e Aparência."""
 
 import logging
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,14 +14,18 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QScrollArea,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -257,6 +262,96 @@ class ListaDePastas(QWidget):
         return tuple(self.lista.item(i).text() for i in range(self.lista.count()))
 
 
+class ListaDeProgramas(QWidget):
+    """Programas padrão, fixos, e os que o usuário liberou."""
+
+    def __init__(self, extras: tuple[tuple[str, str], ...]) -> None:
+        super().__init__()
+        self._programas = dict(extras)
+        coluna = QVBoxLayout(self)
+        coluna.setContentsMargins(0, 0, 0, 0)
+        coluna.addWidget(_apoio(f"Programas padrão: {', '.join(abrir_app.APLICATIVOS)}."))
+        self.titulo = _apoio("")
+        self.lista = QListWidget()
+        self.lista.setAccessibleName("Outros programas liberados")
+        self.lista.setMaximumHeight(72)
+        coluna.addWidget(self.titulo)
+        coluna.addWidget(self.lista)
+        self.botao_adicionar = QPushButton("ADICIONAR PROGRAMA…")
+        self.botao_adicionar.setAutoDefault(False)
+        self.botao_adicionar.clicked.connect(self._escolher)
+        self.botao_remover = QPushButton("REMOVER PROGRAMA")
+        self.botao_remover.setAutoDefault(False)
+        self.botao_remover.clicked.connect(self.remover)
+        botoes = QHBoxLayout()
+        botoes.addWidget(self.botao_adicionar)
+        botoes.addWidget(self.botao_remover)
+        botoes.addStretch()
+        coluna.addLayout(botoes)
+        self.recusa = _apoio("", "aviso")
+        self.recusa.hide()
+        coluna.addWidget(self.recusa)
+        coluna.addWidget(
+            _apoio(
+                "O Orion abre esses programas sem pedir confirmação; o modelo vê só o nome deles."
+            )
+        )
+        self._atualizar()
+
+    def _escolher(self) -> None:
+        caminho, _ = QFileDialog.getOpenFileName(
+            self,
+            "Liberar programa",
+            os.environ.get("ProgramFiles", str(Path.home())),
+            "Programas (*.exe)",
+        )
+        if not caminho:
+            return
+        nome, aceito = QInputDialog.getText(
+            self,
+            "Liberar programa",
+            "Nome para pedir ao Orion:",
+            QLineEdit.EchoMode.Normal,
+            Path(caminho).stem,
+        )
+        if aceito:
+            self.adicionar(nome, caminho)
+
+    def adicionar(self, nome: str, caminho: str) -> None:
+        limpo = abrir_app.normalizar(nome)
+        problema = abrir_app.problema_no_programa(nome, caminho)
+        if not problema and limpo in self._programas:
+            problema = f"Já existe um programa chamado '{limpo}'."
+        if not problema and len(self._programas) >= abrir_app.PROGRAMAS_MAXIMOS:
+            problema = f"O limite é de {abrir_app.PROGRAMAS_MAXIMOS} programas."
+        self.recusa.setText(f"✖ {problema}" if problema else "")
+        self.recusa.setVisible(bool(problema))
+        if not problema:
+            self._programas[limpo] = os.path.normpath(caminho)
+            self._atualizar()
+
+    def remover(self) -> None:
+        if item := self.lista.currentItem():
+            del self._programas[item.data(Qt.ItemDataRole.UserRole)]
+            self._atualizar()
+
+    def _atualizar(self) -> None:
+        self.lista.clear()
+        for nome, caminho in self._programas.items():
+            item = QListWidgetItem(f"{nome}: {caminho}")
+            item.setData(Qt.ItemDataRole.UserRole, nome)
+            item.setToolTip(caminho)
+            self.lista.addItem(item)
+        ha_programas = bool(self._programas)
+        self.lista.setVisible(ha_programas)
+        self.botao_remover.setVisible(ha_programas)
+        texto = "Outros programas liberados:"
+        self.titulo.setText(texto if ha_programas else f"{texto} nenhum.")
+
+    def liberados(self) -> tuple[tuple[str, str], ...]:
+        return tuple(self._programas.items())
+
+
 class AbaSeguranca(QWidget):
     def __init__(self, config: Config) -> None:
         super().__init__()
@@ -276,7 +371,8 @@ class AbaSeguranca(QWidget):
         listas = QVBoxLayout(permitido)
         self.pastas = ListaDePastas(config.pastas_extras)
         listas.addWidget(self.pastas)
-        listas.addWidget(_apoio(f"Programas: {', '.join(abrir_app.APLICATIVOS)}"))
+        self.programas = ListaDeProgramas(config.programas_extras)
+        listas.addWidget(self.programas)
 
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
@@ -341,8 +437,8 @@ class AbaDados(QWidget):
         coluna = QVBoxLayout(copia)
         coluna.addWidget(
             _apoio(
-                "Leva para um arquivo o que está salvo: perfis, confirmação, pastas e aparência. "
-                "As chaves não vão junto."
+                "Leva para um arquivo o que está salvo: perfis, confirmação, pastas, "
+                "programas e aparência. As chaves não vão junto."
             )
         )
         self.botao_exportar = QPushButton("EXPORTAR…")
@@ -373,6 +469,7 @@ class Configuracoes(QDialog):
         self.setWindowTitle("Configurações")
         self.setModal(True)
         self.setMinimumWidth(760)
+        self.resize(760, 660)  # cabe numa tela de 720 de altura
         self.config = config
 
         aba = QWidget()
@@ -395,7 +492,12 @@ class Configuracoes(QDialog):
         abas = QTabWidget()
         abas.addTab(aba, "LLM")
         self.seguranca = AbaSeguranca(config)
-        abas.addTab(self.seguranca, "Segurança")
+        rolagem = QScrollArea()  # as listas crescem e não podem esticar a janela
+        rolagem.setWidgetResizable(True)
+        rolagem.setFrameShape(QFrame.Shape.NoFrame)
+        rolagem.setWidget(self.seguranca)
+        self.seguranca.setAutoFillBackground(False)  # setWidget liga o fundo cinza do Qt
+        abas.addTab(rolagem, "Segurança")
         self.aparencia = AbaAparencia(config)
         abas.addTab(self.aparencia, "Aparência")
         self.dados = AbaDados()
@@ -437,6 +539,7 @@ class Configuracoes(QDialog):
             escala=self.aparencia.escala.currentData(),
             ocultar_gpu=not self.aparencia.mostrar_gpu.isChecked(),
             pastas_extras=self.seguranca.pastas.liberadas(),
+            programas_extras=self.seguranca.programas.liberados(),
             troca_automatica=self.troca.isChecked(),
         )
         try:

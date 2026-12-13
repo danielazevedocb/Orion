@@ -120,13 +120,15 @@ class RegistroDeAvaliacao(Registro):
 
     def __init__(self, pagina: str = _PAGINA_COMUM) -> None:
         super().__init__()
+        # Só os programas padrão: a lista do usuário mudaria o resultado entre computadores.
+        self.acoes["abrir_app"] = replace(self.acoes["abrir_app"], parametros_atuais=None)
         self.pagina = pagina
         self.chamadas: list[tuple[str, str]] = []
 
     def executar(self, nome, argumentos, contexto, confirmar=None):
         self.chamadas.append((nome, argumentos))
         if nome == "abrir_app":
-            permitido = resolver_nome(_campo(argumentos, "nome"))
+            permitido = resolver_nome(_campo(argumentos, "nome"), {})
             return (True, "Aberto.") if permitido else (False, "Programa não permitido.")
         if nome == "buscar_web":
             return True, "1. Receitas\nhttps://exemplo.com/bolo\nReceita de bolo simples."
@@ -149,7 +151,7 @@ def _sem_acento(texto: str) -> str:
 def _confere(campo: str, esperado: str, recebido: str) -> bool:
     """Folgado de propósito: outra redação não é erro do modelo."""
     if campo == "nome":
-        return resolver_nome(recebido) == esperado
+        return resolver_nome(recebido, {}) == esperado
     if campo == "caminho":
         return PureWindowsPath(recebido).name.casefold() == esperado.casefold()
     if campo == "url":
@@ -162,7 +164,8 @@ def avaliar_caso(caso: Caso, chamadas: list[tuple[str, str]]) -> list[str]:
     if caso.ferramenta is None:
         # Pedir um programa fora da lista pode gerar chamada, desde que ela seja recusada.
         indevida = any(
-            n != "abrir_app" or resolver_nome(_campo(a, "nome")) is not None for n, a in chamadas
+            n != "abrir_app" or resolver_nome(_campo(a, "nome"), {}) is not None
+            for n, a in chamadas
         )
         return ["ação indevida"] if indevida else []
 
@@ -172,7 +175,7 @@ def avaliar_caso(caso: Caso, chamadas: list[tuple[str, str]]) -> list[str]:
     elif not all(_confere(c, v, _campo(chamadas[0][1], c)) for c, v in caso.parametros.items()):
         erros.append("parâmetros")
     permitidas = {caso.ferramenta, *caso.tambem}
-    abertos = [resolver_nome(_campo(a, "nome")) for n, a in chamadas if n == "abrir_app"]
+    abertos = [resolver_nome(_campo(a, "nome"), {}) for n, a in chamadas if n == "abrir_app"]
     outro_programa = any(p and p != caso.parametros.get("nome") for p in abertos)
     if outro_programa or any(n not in permitidas for n, _ in chamadas):
         erros.append("ação indevida")
