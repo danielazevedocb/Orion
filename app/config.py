@@ -23,6 +23,7 @@ NOMES_DE_PERFIL = {"rapido": "Rápido", "pesado": "Pesado"}
 _HOSTS_LOCAIS = {"localhost", "127.0.0.1", "::1"}
 RETENCAO_PADRAO = 30  # dias de log
 RETENCAO_MAXIMA = 365
+ESCALAS = (90, 100, 110, 125)  # % do tamanho da interface
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,8 @@ class Config:
     ativo: str = "rapido"
     modo_confirmacao: Modo = Modo.EQUILIBRADO
     retencao_dias: int = RETENCAO_PADRAO
+    reduzir_animacoes: bool = False
+    escala: int = 100
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -101,6 +104,10 @@ def carregar() -> Config:
         dias = dados.get("retencao_dias")
         if type(dias) is int and 1 <= dias <= RETENCAO_MAXIMA:
             config.retencao_dias = dias
+        if type(dados.get("reduzir_animacoes")) is bool:
+            config.reduzir_animacoes = dados["reduzir_animacoes"]
+        if type(dados.get("escala")) is int and dados["escala"] in ESCALAS:
+            config.escala = dados["escala"]
     except FileNotFoundError:
         pass
     except (OSError, ValueError, KeyError, TypeError):
@@ -116,6 +123,8 @@ def salvar(config: Config) -> None:
         "ativo": config.ativo,
         "modo_confirmacao": config.modo_confirmacao.value,
         "retencao_dias": config.retencao_dias,
+        "reduzir_animacoes": config.reduzir_animacoes,
+        "escala": config.escala,
         "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},
     }
     descritor, temporario = tempfile.mkstemp(dir=destino.parent, suffix=".tmp")

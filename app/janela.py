@@ -7,7 +7,17 @@ import threading
 import unicodedata
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPropertyAnimation, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QEvent,
+    QPropertyAnimation,
+    QSize,
+    Qt,
+    QThread,
+    QTimer,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QPainter, QRadialGradient, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -143,8 +153,9 @@ class Janela(QWidget):
         super().__init__()
         tema.carregar_fontes()
         self.setWindowTitle("Orion")
-        self.resize(1280, 720)
         self.setMinimumSize(1000, 640)
+        # Com escala alta, o tamanho padrão pode passar da área útil da tela.
+        self.resize(QSize(1280, 720).boundedTo(self.screen().availableSize()))
         self.setStyleSheet(tema.folha_de_estilo())
         self._pedido: Pedido | None = None
         self._confirmacao: Confirmacao | None = None
@@ -155,6 +166,7 @@ class Janela(QWidget):
         self.contexto = Contexto(self.config.modo_confirmacao)
 
         self.cabeca = Cabeca()
+        self.cabeca.reduzir(self.config.reduzir_animacoes)
         self.historico = Historico(animar=not self.cabeca.reduzir_movimento)
 
         layout = QVBoxLayout(self)
@@ -173,8 +185,21 @@ class Janela(QWidget):
         # Iniciar o NVML leva cerca de meio segundo: a janela aparece antes.
         QTimer.singleShot(0, self.iniciar_monitor)
 
+        self.aplicar_animacoes()
         self._definir_estado("ocioso")
         self.entrada.setFocus()
+
+    def aplicar_animacoes(self) -> None:
+        """Leva a opção de reduzir animações a tudo o que se move, sem reabrir o app."""
+        self.cabeca.reduzir(self.config.reduzir_animacoes)
+        animar = not self.cabeca.reduzir_movimento
+        for parte in (self.historico, self.painel_sistema, self.painel_gpu, self.linha_do_tempo):
+            parte.animar(animar)
+        if animar:
+            self.pulso.start()
+        else:
+            self.pulso.stop()
+            self.indicador.graphicsEffect().setOpacity(1.0)
 
     def _criar_cabecalho(self) -> QFrame:
         cabecalho = QFrame()
@@ -196,8 +221,6 @@ class Janela(QWidget):
         self.pulso.setKeyValueAt(0.5, 0.45)
         self.pulso.setKeyValueAt(1, 1.0)
         self.pulso.setLoopCount(-1)
-        if not self.cabeca.reduzir_movimento:
-            self.pulso.start()
 
         self.modo_comando = QPushButton("COMANDO")
         self.modo_comando.setToolTip("Só comandos diretos, sem IA. Exemplo: abrir calculadora")
@@ -402,6 +425,7 @@ class Janela(QWidget):
             dialogo.exec()
             dialogo.deleteLater()
             self.contexto.modo = self.config.modo_confirmacao
+            self.aplicar_animacoes()
             self.entrada.setFocus()
 
     def _executar_comando(self, texto: str) -> None:
@@ -534,12 +558,14 @@ class Janela(QWidget):
             temporizador = self.cabeca.temporizador
             if self.isMinimized():
                 temporizador.stop()
-                self.pulso.pause()
+                if self.pulso.state() == QAbstractAnimation.State.Running:
+                    self.pulso.pause()
                 self.relogio_de_metricas.stop()
             else:
                 if self.monitor is not None and not self.relogio_de_metricas.isActive():
                     self.relogio_de_metricas.start(1000)
-                self.pulso.resume()
+                if self.pulso.state() == QAbstractAnimation.State.Paused:
+                    self.pulso.resume()
                 temporizador.start(
                     Cabeca.INTERVALO_MS
                     if self.isActiveWindow()

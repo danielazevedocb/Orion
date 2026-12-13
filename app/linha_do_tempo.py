@@ -104,6 +104,13 @@ class LinhaDoTempo(PainelVidro):
         self._giro.timeout.connect(self._girar)
         self._animar = animar
 
+    def animar(self, ligado: bool) -> None:
+        self._animar = ligado
+        if not ligado:
+            self._giro.stop()
+            for passo in self.passos:
+                passo.desenhar(ICONES[passo.estado])
+
     def limpar(self) -> None:
         for passo in self.passos:
             passo.hide()

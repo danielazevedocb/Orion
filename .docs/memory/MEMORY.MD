@@ -13,13 +13,14 @@ Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 5 do roadmap concluídas.
 - Chaves no `keyring` (por perfil e provedor). O `.env` é só reserva de desenvolvimento.
 - Uma ferramenta por vez, com teste isolado.
 - Arquivos só em `Documentos\Orion`; busca na web com `ddgs`, sem chave.
+- Pastas permitidas serão configuráveis (ainda fixas em `Documentos\Orion`).
 - Confirmação em três modos; só *Altera* é lembrada, por ação, até o app fechar.
 
 Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisões).
 
 ## Próximo passo
 
-Fechar os itens da v1 fora do roadmap: exportar e importar, aba Aparência, assistente de primeira execução, painel de notificações, modo offline (RF-11) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
+Fechar os itens da v1 fora do roadmap: painel de notificações, estados de erro e pastas configuráveis, exportar, importar e apagar dados, assistente de primeira execução, modo offline (RF-11) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
 
 ## Pendências
 

@@ -8,7 +8,7 @@ Assistente desktop para um único usuário: painel escuro em estilo HUD, com a c
 
 PySide6 6.12.1 (widgets, QSS e `QPainter`). Fontes embutidas em `app/fontes/` (licença OFL): Orbitron no logotipo; Rajdhani em títulos, valores e botões; Segoe UI no texto e no chat.
 
-Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`), cartão de confirmação (`app/confirmacao.py`) linha do tempo (`app/linha_do_tempo.py`) e janela de configurações (`app/configuracoes.py`, abas LLM e Segurança). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
+Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`), cartão de confirmação (`app/confirmacao.py`) linha do tempo (`app/linha_do_tempo.py`) e janela de configurações (`app/configuracoes.py`, abas LLM, Segurança e Aparência). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
 
 ## Tokens e componentes
 
@@ -19,7 +19,9 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Foco visível na entrada, no histórico e nos botões; Tab percorre os controles.
 - Enter envia; Shift+Enter quebra linha.
 - O estado aparece em texto no cabeçalho, não só na cor da cabeça.
-- Com "Mostrar animações" desligado no Windows, a cabeça não gira, não varre e não orbita partículas.
+- Com "Mostrar animações" desligado no Windows, ou "Reduzir animações" marcado na aba Aparência, a cabeça não gira, não varre e não orbita partículas.
+- Aguardando confirmação: halo, malha e contorno em `warn` no palco e em volta da cabeça, pulsando (fixo com animações reduzidas).
+- Escala da interface (90, 100, 110 ou 125%) pelo `QT_SCALE_FACTOR`; vale na próxima abertura.
 - Painéis Sistema e GPU: uma barra de 4 px por medida (`accent`; `warn` acima de 80%, `danger` acima de 95%), com o número ao lado; atualizam a cada 1 s e param com a janela minimizada.
 - Confirmação de ação: borda e etiqueta de nível em `warn` (`danger` se irreversível), ação, modo ativo e conteúdo completo; CANCELAR é o padrão, e Enter nunca autoriza.
 - Linha do tempo: cada passo tem ícone, horário e texto, não só cor; clicar abre os detalhes. O indicador de andamento para quando as animações estão desligadas.
@@ -33,5 +35,5 @@ Português, tratamento por "você", mensagens curtas e sem jargão.
 ## Pendências
 
 - Painel de Notificações ainda sem dados; falta a opção de ocultar o painel de GPU.
-- Aba Aparência, exportar, importar e apagar dados nas configurações.
+- Exportar, importar e apagar dados nas configurações.
 - Recolher a coluna direita em abas abaixo de 1280 px; hoje a janela tem mínimo de 1000 × 640.

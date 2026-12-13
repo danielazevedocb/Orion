@@ -89,9 +89,12 @@ class Barra(QWidget):
         self.percentual = 0.0
         self._exibido = 0.0
         self._animacao = QVariantAnimation(self)
-        self._animacao.setDuration(200 if animar else 0)
+        self.animar(animar)
         self._animacao.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._animacao.valueChanged.connect(self._desenhar_em)
+
+    def animar(self, ligado: bool) -> None:
+        self._animacao.setDuration(200 if ligado else 0)
 
     def definir(self, percentual: float) -> None:
         self.percentual = max(0.0, min(100.0, percentual))
@@ -158,6 +161,10 @@ class PainelSistema(PainelVidro):
         self.corpo.addWidget(self.ram)
         self.detalhe = self.adicionar_texto(SEM_VALOR)
 
+    def animar(self, ligado: bool) -> None:
+        for medida in (self.cpu, self.ram):
+            medida.barra.animar(ligado)
+
     def atualizar(self, metricas: Metricas) -> None:
         self.cpu.definir(metricas.cpu)
         self.ram.definir(metricas.ram_percentual)
@@ -176,6 +183,10 @@ class PainelGpu(PainelVidro):
         self.corpo.addWidget(self.uso)
         self.corpo.addWidget(self.vram)
         self.detalhe = self.adicionar_texto(SEM_VALOR)
+
+    def animar(self, ligado: bool) -> None:
+        for medida in (self.uso, self.vram):
+            medida.barra.animar(ligado)
 
     def atualizar(self, metricas: Metricas) -> None:
         gpu = metricas.gpu

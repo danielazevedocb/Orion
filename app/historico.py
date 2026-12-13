@@ -63,13 +63,16 @@ class Historico(PainelVidro):
         self.corpo.addLayout(conteudo)
 
         self._animacao = QPropertyAnimation(self.lista, b"maximumHeight", self)
-        self._animacao.setDuration(200 if animar else 0)
+        self.animar(animar)
         self._animacao.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._animacao.finished.connect(self._ao_terminar_animacao)
         self.lista.setMaximumHeight(0)
         self.lista.hide()
         self._abrir(False)
         self._atualizar_botoes()
+
+    def animar(self, ligado: bool) -> None:
+        self._animacao.setDuration(200 if ligado else 0)
 
     def adicionar(self, papel: str, texto: str, enviar: bool = True) -> None:
         """Com enviar=False a mensagem aparece, mas não vai ao modelo (avisos e comandos)."""

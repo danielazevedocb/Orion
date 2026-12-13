@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from app import config as configuracao
 from app import registros, segredos
 from app.config import (
+    ESCALAS,
     NOMES_DE_PERFIL,
     RETENCAO_MAXIMA,
     SUGESTOES_DE_MODELO,
@@ -166,6 +167,13 @@ class CamposDoPerfil(QGroupBox):
             self.remover()
 
 
+def _apoio(texto: str, estilo: str = "apoio") -> QLabel:
+    rotulo = QLabel(texto)
+    rotulo.setObjectName(estilo)
+    rotulo.setWordWrap(True)
+    return rotulo
+
+
 class AbaSeguranca(QWidget):
     def __init__(self, config: Config) -> None:
         super().__init__()
@@ -178,13 +186,13 @@ class AbaSeguranca(QWidget):
             botao.setAccessibleDescription(explicacao)
             self.modos[modo] = botao
             coluna.addWidget(botao)
-            coluna.addWidget(self._apoio(explicacao, "aviso" if modo is Modo.MINIMO else "apoio"))
-        coluna.addWidget(self._apoio("Ações irreversíveis sempre pedem confirmação."))
+            coluna.addWidget(_apoio(explicacao, "aviso" if modo is Modo.MINIMO else "apoio"))
+        coluna.addWidget(_apoio("Ações irreversíveis sempre pedem confirmação."))
 
         permitido = QGroupBox("O que o Orion pode acessar")
         listas = QVBoxLayout(permitido)
-        listas.addWidget(self._apoio(f"Pasta: {arquivos.raiz()}"))
-        listas.addWidget(self._apoio(f"Programas: {', '.join(abrir_app.APLICATIVOS)}"))
+        listas.addWidget(_apoio(f"Pasta: {arquivos.raiz()}"))
+        listas.addWidget(_apoio(f"Programas: {', '.join(abrir_app.APLICATIVOS)}"))
 
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
@@ -194,22 +202,45 @@ class AbaSeguranca(QWidget):
         self.retencao.setSuffix(" dias")
         self.retencao.setValue(config.retencao_dias)
         formulario.addRow("Guardar por", self.retencao)
-        formulario.addRow(self._apoio(f"Em {registros.pasta()}. Vale na próxima abertura."))
+        formulario.addRow(_apoio(f"Em {registros.pasta()}. Vale na próxima abertura."))
 
         layout = QVBoxLayout(self)
         for grupo in (confirmacao, permitido, logs):
             layout.addWidget(grupo)
         layout.addStretch()
 
-    @staticmethod
-    def _apoio(texto: str, estilo: str = "apoio") -> QLabel:
-        rotulo = QLabel(texto)
-        rotulo.setObjectName(estilo)
-        rotulo.setWordWrap(True)
-        return rotulo
-
     def modo(self) -> Modo:
         return next(modo for modo, botao in self.modos.items() if botao.isChecked())
+
+
+class AbaAparencia(QWidget):
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        movimento = QGroupBox("Movimento")
+        coluna = QVBoxLayout(movimento)
+        self.reduzir = QCheckBox("Reduzir animações")
+        self.reduzir.setChecked(config.reduzir_animacoes)
+        coluna.addWidget(self.reduzir)
+        coluna.addWidget(
+            _apoio(
+                "A cabeça para de girar, varrer e soltar partículas; só o brilho continua. "
+                "Com as animações do Windows desligadas, isso já vale."
+            )
+        )
+
+        tamanho = QGroupBox("Tamanho")
+        formulario = QFormLayout(tamanho)
+        self.escala = QComboBox()
+        for valor in ESCALAS:
+            self.escala.addItem(f"{valor}%", valor)
+        self.escala.setCurrentIndex(ESCALAS.index(config.escala))
+        formulario.addRow("Escala da interface", self.escala)
+        formulario.addRow(_apoio("Vale na próxima abertura."))
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(movimento)
+        layout.addWidget(tamanho)
+        layout.addStretch()
 
 
 class Configuracoes(QDialog):
@@ -229,6 +260,8 @@ class Configuracoes(QDialog):
         abas.addTab(aba, "LLM")
         self.seguranca = AbaSeguranca(config)
         abas.addTab(self.seguranca, "Segurança")
+        self.aparencia = AbaAparencia(config)
+        abas.addTab(self.aparencia, "Aparência")
 
         self.estado = QLabel()
         self.estado.setObjectName("apoio")
@@ -257,6 +290,8 @@ class Configuracoes(QDialog):
             perfis={n: c.perfil() for n, c in self.campos.items()},
             modo_confirmacao=self.seguranca.modo(),
             retencao_dias=self.seguranca.retencao.value(),
+            reduzir_animacoes=self.aparencia.reduzir.isChecked(),
+            escala=self.aparencia.escala.currentData(),
         )
         try:
             for nome, campos in self.campos.items():
@@ -270,6 +305,8 @@ class Configuracoes(QDialog):
         self.config.perfis = novo.perfis
         self.config.modo_confirmacao = novo.modo_confirmacao
         self.config.retencao_dias = novo.retencao_dias
+        self.config.reduzir_animacoes = novo.reduzir_animacoes
+        self.config.escala = novo.escala
         for campos in self.campos.values():
             campos.chave.clear()
             campos.atualizar_origem()

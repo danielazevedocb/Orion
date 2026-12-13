@@ -136,7 +136,7 @@ class Cabeca(QWidget):
         self.setAccessibleName("Cabeça holográfica do Orion")
         self.pontos, self.arestas = _criar_malha()
         self.tracos = _criar_tracos()
-        self.reduzir_movimento = not _animacoes_do_sistema_ligadas()
+        self.reduzir(False)
         self.estado = "ocioso"
         self._ferramenta = ""
         self._ferramenta_ate = 0.0
@@ -149,6 +149,11 @@ class Cabeca(QWidget):
         self.temporizador.setTimerType(Qt.TimerType.PreciseTimer)
         self.temporizador.timeout.connect(self.update)
         self.temporizador.start(self.INTERVALO_MS)
+
+    def reduzir(self, pela_configuracao: bool) -> None:
+        """A opção do Orion soma à do Windows: nenhuma das duas religa a outra."""
+        self.reduzir_movimento = pela_configuracao or not _animacoes_do_sistema_ligadas()
+        self.update()
 
     def definir_estado(self, estado: str) -> None:
         self.estado = estado
@@ -186,7 +191,8 @@ class Cabeca(QWidget):
         pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         pensando = self.estado == "pensando"
-        cor_base = tema.AZUL if pensando else tema.ACCENT
+        confirmando = self.estado == "confirmacao"
+        cor_base = tema.AZUL if pensando else tema.WARN if confirmando else tema.ACCENT
         if self.estado == "erro" and t < self._erro_ate:
             cor_base = tema.DANGER
         brilho = 0.85 + 0.15 * math.sin(2 * math.pi * t / 4)
@@ -207,14 +213,17 @@ class Cabeca(QWidget):
                 )
                 pintor.drawEllipse(posicao, 2.0, 2.0)
 
-        if t < self._ferramenta_ate:
+        executando = t < self._ferramenta_ate and not confirmando
+        if executando:
             self._desenhar_execucao(pintor, centro, raio, t * movimento)
 
-        pintor.setPen(QPen(_cor(tema.ACCENT, 90), 1.0))
         pintor.setBrush(Qt.BrushStyle.NoBrush)
-        pintor.drawRoundedRect(QRectF(0.5, 0.5, largura - 1, altura - 1), 10, 10)
+        if confirmando:
+            self._desenhar_alerta(pintor, centro, raio, t * movimento)
+        else:
+            pintor.setPen(QPen(_cor(tema.ACCENT, 90), 1.0))
+            pintor.drawRoundedRect(QRectF(0.5, 0.5, largura - 1, altura - 1), 10, 10)
 
-        executando = t < self._ferramenta_ate
         fonte = QFont(tema.FONTE_TITULO)
         fonte.setPixelSize(13)
         fonte.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 2)
@@ -295,6 +304,13 @@ class Cabeca(QWidget):
         area = QRectF(centro.x() - raio * 1.3, centro.y() - raio * 1.3, raio * 2.6, raio * 2.6)
         for inicio in (0, 180):
             pintor.drawArc(area, int((inicio - t * 120) * 16), 70 * 16)
+
+    def _desenhar_alerta(self, pintor, centro, raio, t) -> None:
+        """Contorno âmbar no palco e na cabeça; com t = 0 (movimento reduzido), fica fixo."""
+        pulso = 0.5 + 0.5 * math.cos(2 * math.pi * t / 1.2)
+        pintor.setPen(QPen(_cor(tema.WARN, int(90 + 165 * pulso)), 2.0))
+        pintor.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 10, 10)
+        pintor.drawEllipse(centro, raio * 1.12, raio * 1.42)
 
     def _desenhar_medidor(self, pintor: QPainter) -> None:
         if len(self._quadros) < 2:
