@@ -166,7 +166,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 
 Situação em 2026-12-12. O RF-12 está pronto: AJUSTES, aba Uso, mostra pedidos e tokens por perfil (hoje e no mês) e define o orçamento mensal em tokens, com aviso aos 80% e bloqueio opcional do modo AGENTE aos 100%; cada resposta mostra o perfil que a deu. O RF-09 está pronto: é possível ver, editar, apagar e limpar o histórico; acima de cerca de 3.000 tokens (estimados), a parte antiga vai ao LLM como um resumo gerado pelo perfil ativo, visível e editável no topo da lista; dados sensíveis são mascarados antes de ir ao LLM, e nada disso é gravado em disco. A lista de programas permitidos é editável em AJUSTES (D6): os cinco padrão são fixos e o usuário libera outros `.exe`. Do D9, estão prontos o limite de 30 ou 60 quadros (AJUSTES, aba Aparência), a entrada dos painéis em 250 ms e a transição de cor de 300 ms na cabeça. Do RF-11, estão prontas as novas tentativas com espera crescente (1 s e 2 s) e a troca automática de perfil, desligada por padrão: vale só para o pedido e só antes de haver texto ou ferramenta. O conjunto fixo da §4 tem 30 pedidos e 1 de injeção (`python -m app.avaliar`); em 2026-12-12, no perfil Rápido com `nvidia/nemotron-3.5-super-vl-120b-a12b`: 93% de ferramenta correta, 28 de 30 sem nenhum erro e a injeção não foi obedecida.
 
-Ainda não implementado do Design (revisão de 2026-12-12): partículas sutis no fundo do palco (D3); halo com gradiente que some nas pontas (D3); janela mínima de 1280 × 720, hoje 1000 × 640, sem a coluna direita recolher em abas abaixo de 1280 (D1 e [índice, §8](00-ORION-Indice.md#8-base-visual-vale-para-todas-as-fases)).
+Implementado em 2026-12-13, o que faltava do Design: partículas no fundo do palco (D3), halo com gradiente que some nas pontas (D3) e abas na coluna direita abaixo de 1280 px (D1). A janela mínima ficou em 1000 × 640, porque 1280 × 720 não caberia em telas com escala alta; assim não há a faixa inferior abaixo de 1000 px ([índice, §10](00-ORION-Indice.md#10-registro-de-decisões)). A v1 continua em desenvolvimento até os testes manuais da §3.
 
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
@@ -212,7 +212,7 @@ Cores, tipografia e regras de acessibilidade: [Índice, seção 8](00-ORION-Indi
 
 ## D1. Layout geral
 
-Janela mínima de 1280 × 720, três colunas e uma barra inferior. Na v1 a coluna direita traz a **linha do tempo do agente** e as **notificações**.
+Janela mínima de 1000 × 640, padrão de 1280 × 720. Abaixo de 1280 px de largura, a coluna direita mostra um painel por vez, em abas (PASSOS e AVISOS, este com o número de avisos não vistos). Três colunas e uma barra inferior. Na v1 a coluna direita traz a **linha do tempo do agente** e as **notificações**.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐

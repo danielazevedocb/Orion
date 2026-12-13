@@ -3,11 +3,22 @@
 import ctypes
 import math
 import os
+import random
 import time
 from collections import deque
 
 from PySide6.QtCore import QElapsedTimer, QLineF, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QCursor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 from PySide6.QtWidgets import QWidget
 
 from app import tema
@@ -21,6 +32,7 @@ INTERVALO_DO_PISCAR = 4.5  # segundos
 DURACAO_DO_PISCAR = 0.18
 ALTURA_DOS_OLHOS = 0.1  # y do centro, nas coordenadas da malha
 TRACOS_DOS_OLHOS = (0, 1, 3, 4)  # contorno e íris de cada olho em _criar_tracos
+PARTICULAS = 48  # poeira no fundo do palco
 
 
 def _ponto_cabeca(anel: int, gomo: int) -> tuple[float, float, float]:
@@ -175,6 +187,11 @@ class Cabeca(QWidget):
         # O desenho cobre o widget inteiro: a janela não precisa redesenhar o que fica atrás.
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.tracos = _criar_tracos()
+        # Semente fixa: a posição depende só do instante e do tamanho do palco.
+        sorteio = random.Random(7)
+        self._particulas = [
+            (sorteio.random(), sorteio.random(), sorteio.random()) for _ in range(PARTICULAS)
+        ]
         self.intervalo_ms = 1000 // 60  # em primeiro plano
         self._transicao = TransicaoDeCor(tema.ACCENT)
         self.reduzir(False)
@@ -240,6 +257,8 @@ class Cabeca(QWidget):
 
         self._desenhar_fundo(pintor, centro)
         pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if movimento:
+            self._desenhar_particulas(pintor, t)
 
         pensando = self.estado == "pensando"
         confirmando = self.estado == "confirmacao"
@@ -356,11 +375,29 @@ class Cabeca(QWidget):
     def _desenhar_halo(self, pintor, centro, raio, cor_base) -> None:
         pintor.setBrush(Qt.BrushStyle.NoBrush)
         base = centro.y() + raio * 1.36
-        for i, alfa in enumerate((150, 90, 45)):
+        for i, alfa in enumerate((190, 120, 70)):
             largura = raio * (2.0 + 0.55 * i)
             area = QRectF(centro.x() - largura / 2, base - largura / 10, largura, largura / 5)
-            pintor.setPen(QPen(_cor(cor_base, alfa), 1.5))
+            # O arco de 200° a 340° acaba em cos(20°) da meia largura: é ali que some.
+            ponta = largura / 2 * math.cos(math.radians(20))
+            degrade = QLinearGradient(centro.x() - ponta, 0, centro.x() + ponta, 0)
+            for onde, opacidade in ((0, 0), (0.5, alfa), (1, 0)):
+                degrade.setColorAt(onde, _cor(cor_base, opacidade))
+            pintor.setPen(QPen(QBrush(degrade), 1.5))
             pintor.drawArc(area, 200 * 16, 140 * 16)
+
+    def _desenhar_particulas(self, pintor: QPainter, t: float) -> None:
+        """Pontos fracos que sobem devagar, em velocidades diferentes, e voltam por baixo."""
+        largura, altura = self.width(), self.height()
+        caneta = QPen(_cor(tema.ACCENT_FORTE, 55), 2.0)
+        caneta.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pintor.setPen(caneta)
+        pintor.drawPoints(
+            [
+                QPointF(x * largura, (y - t * (0.006 + 0.012 * ritmo)) % 1.0 * altura)
+                for x, y, ritmo in self._particulas
+            ]
+        )
 
     def _desenhar_execucao(self, pintor, centro, raio, t) -> None:
         pintor.setBrush(Qt.BrushStyle.NoBrush)

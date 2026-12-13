@@ -25,6 +25,7 @@ ACOES = {"ajustes": "abrir AJUSTES"}
 
 class Notificacoes(PainelVidro):
     acionada = Signal(str)  # nome da ação do item escolhido
+    adicionada = Signal()
 
     def __init__(self) -> None:
         super().__init__("Notificações")
@@ -76,6 +77,7 @@ class Notificacoes(PainelVidro):
         self.lista.scrollToTop()
         self._mostrar(True)
         self.destaque.start()
+        self.adicionada.emit()
 
     def _acionar(self, item: QListWidgetItem) -> None:
         if acao := item.data(_ACAO):

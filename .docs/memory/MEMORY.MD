@@ -1,6 +1,6 @@
 # Orion — memória do projeto
 
-Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 5 do roadmap concluídas. Detalhes nos documentos; aqui só o resumo.
+Estado em 2026-12-13: v1 em desenvolvimento; fases 1 a 5 do roadmap e o Design concluídos; faltam os testes manuais. Detalhes nos documentos; aqui só o resumo.
 
 ## Decisões (2026-12-12)
 
@@ -23,16 +23,16 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-Falta implementar na v1: partículas no fundo do palco, gradiente nas pontas do halo e janela mínima de 1280 × 720 com a coluna direita em abas abaixo disso ([v1, roadmap](../01-ORION-v1.md#5-roadmap-da-v1)).
+Testar à mão o que os testes automáticos não cobrem, antes de dar a v1 por fechada.
 
-Faltam também testes manuais ([v1](../01-ORION-v1.md#3-critérios-de-aceitação-v1)):
+Testes manuais ([v1](../01-ORION-v1.md#3-critérios-de-aceitação-v1)):
 
 - Instalar e configurar a chave em menos de 5 minutos.
 - Exportar e importar em outro computador (até aqui só simulado, com dois perfis temporários).
 - Aviso de offline em até 5 s com a rede desligada de verdade (com IP inacessível saiu em cerca de 4 s).
 - Comparar CPU, RAM e VRAM com o Gerenciador de Tarefas (RAM e VRAM conferidas contra `psutil` e `nvidia-smi`).
 - Olhar as transições de 250 ms e 300 ms (D9).
-- CPU da interface abaixo de 10% em um PC comum: após a otimização, de 7,7% a 9,0% calculado para 4 núcleos, não medido em um.
+- CPU da interface abaixo de 10% em um PC comum: após a otimização, de 7,7% a 9,0% calculado para 4 núcleos, não medido em um. Com as partículas (2026-12-13), 7,9% a 1280 × 720, igual a sem elas na mesma medição.
 
 ## Pendências
 

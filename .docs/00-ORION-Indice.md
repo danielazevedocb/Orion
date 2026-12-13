@@ -206,7 +206,7 @@ Violeta `#9B7BFF` (repositório GitHub), azul `#4D8DFF` (nota), cinza-azulado `#
 - Texto de apoio nunca abaixo de 11 px; valores importantes em 24 px ou mais.
 - Estados não dependem só de cor: sempre acompanhados de texto ou ícone.
 - Atalhos: `Ctrl+Espaço` (chamar o Orion), `Ctrl+,` (configurações), `Esc` (cancelar/fechar).
-- Janela mínima de 1280 × 720; abaixo disso a coluna direita recolhe em abas, e abaixo de 1000 px as laterais viram uma faixa inferior rolável.
+- Janela mínima de 1000 × 640, padrão de 1280 × 720. Abaixo de 1280 px de largura, a coluna direita mostra um painel por vez, em abas (PASSOS e AVISOS, este com o número de avisos não vistos).
 - Telas de alta densidade: escala automática do Qt e ícones vetoriais (SVG).
 
 ## 9. Decisões da v1 (respondidas)
@@ -258,3 +258,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Movimento (D9): a cabeça roda a 60 quadros por segundo (padrão) ou 30; os painéis entram uma vez, com fade e subida de 8 px, 60 ms um após o outro; a troca de estado muda a cor da cabeça e do halo em 300 ms. Reduzir animações dispensa a entrada e a transição |
 | 2026-12-12 | Custos e uso (RF-12): implementado antes de haver modelo pago, com orçamento mensal em **tokens** (0 = desligado, o padrão). Aviso aos 80%; o bloqueio aos 100% é opcional, vale só no modo AGENTE e para provedores fora do computador. A contagem fica em `%LOCALAPPDATA%\Orion\uso.json`, não vai na exportação e é apagada com os dados. Testes de conexão e `python -m app.avaliar` não entram na contagem |
 | 2026-12-12 | Palco: linhas de fundo fixas, cantoneiras na cor do estado e anel de 800 ms ao fim de cada ação (ideias vistas no adewaskar/jarvis, reescritas em `QPainter`). Sem anel com animações reduzidas. Partículas que reagem ao volume ficam para a v2, com a voz |
+| 2026-12-13 | Janela: mínimo de 1000 × 640 (não 1280 × 720, que não cabe em telas com escala alta); abaixo de 1280 px a coluna direita vira abas; sem a faixa inferior abaixo de 1000 px. |

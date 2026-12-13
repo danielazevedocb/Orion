@@ -19,7 +19,7 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Foco visível na entrada, no histórico e nos botões; Tab percorre os controles.
 - Enter envia; Shift+Enter quebra linha.
 - O estado aparece em texto no cabeçalho, não só na cor da cabeça.
-- Com "Mostrar animações" desligado no Windows, ou "Reduzir animações" marcado na aba Aparência, a cabeça não gira, não varre e não orbita partículas.
+- Com "Mostrar animações" desligado no Windows, ou "Reduzir animações" marcado na aba Aparência, a cabeça não gira, não varre e não orbita partículas, e a poeira do fundo some.
 - Aguardando confirmação: halo, malha e contorno em `warn` no palco e em volta da cabeça, pulsando (fixo com animações reduzidas).
 - Escala da interface (90, 100, 110 ou 125%) pelo `QT_SCALE_FACTOR`; vale na próxima abertura.
 - Caixa de mensagem: antes da primeira mensagem, o texto de apoio alterna exemplos de comando a cada 4 s (fixo com animações reduzidas).
@@ -43,6 +43,8 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 
 Português, tratamento por "você", mensagens curtas e sem jargão.
 
-## Pendências
+## Palco e janela
 
-- Recolher a coluna direita em abas abaixo de 1280 px; hoje a janela tem mínimo de 1000 × 640.
+- Fundo do palco: 48 pontos fracos que sobem devagar (`PARTICULAS`, `app/cabeca.py`).
+- Halo: três arcos que somem nas pontas.
+- Janela mínima de 1000 × 640, padrão de 1280 × 720. Abaixo de 1280 px de largura, a coluna direita mostra um painel por vez, em abas (PASSOS e AVISOS, este com o número de avisos não vistos). As abas funcionam pelo teclado.

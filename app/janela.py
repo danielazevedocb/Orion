@@ -80,6 +80,7 @@ PADRAO_PERFIL = re.compile(
     r"(?: o| a)?(?: perfil)? (rapido|pesado)$"
 )
 LARGURA_LATERAL = 210
+LARGURA_SEM_ABAS = 1280  # abaixo disto a coluna direita mostra um painel por vez
 LIMITE_DO_DETALHE = 4000
 CONVITE = "Escreva sua mensagem para o ORION…"
 TROCA_DE_EXEMPLO_MS = 4000
@@ -210,6 +211,8 @@ class Janela(QWidget):
         layout.addWidget(self._criar_cabecalho())
         layout.addLayout(self._criar_colunas(), stretch=1)
         layout.addLayout(self._criar_barra_de_chat())
+        # Antes de qualquer aviso: o que já nasce numa aba escondida precisa ser contado.
+        self._mostrar_direita()
 
         atalho = QShortcut(QKeySequence("Ctrl+,"), self)
         atalho.activated.connect(self.abrir_ajustes)
@@ -365,10 +368,28 @@ class Janela(QWidget):
 
         direita = QVBoxLayout()
         direita.setSpacing(10)
+        self.aba_passos = QPushButton("PASSOS")
+        self.aba_avisos = QPushButton("AVISOS")
+        self.abas = QWidget()
+        linha = QHBoxLayout(self.abas)
+        linha.setContentsMargins(0, 0, 0, 0)
+        grupo = QButtonGroup(self)
+        for botao in (self.aba_passos, self.aba_avisos):
+            botao.setCheckable(True)
+            grupo.addButton(botao)
+            linha.addWidget(botao)
+        self.aba_passos.setChecked(True)
+        self.aba_passos.setAccessibleName("Linha do tempo")
+        self.abas.hide()
+        self._avisos_nao_vistos = 0
+        direita.addWidget(self.abas)
         self.linha_do_tempo = LinhaDoTempo(animar)
         direita.addWidget(self.linha_do_tempo, stretch=3)
         self.notificacoes = Notificacoes()
         direita.addWidget(self.notificacoes, stretch=2)
+        self.notificacoes.adicionada.connect(self._contar_aviso)
+        self.aba_passos.clicked.connect(self._mostrar_direita)
+        self.aba_avisos.clicked.connect(self._mostrar_direita)
 
         colunas = QHBoxLayout()
         colunas.setSpacing(10)
@@ -380,6 +401,32 @@ class Janela(QWidget):
                 moldura.setMinimumWidth(LARGURA_LATERAL)
             colunas.addWidget(moldura, stretch=peso)
         return colunas
+
+    def resizeEvent(self, evento) -> None:  # noqa: N802
+        super().resizeEvent(evento)
+        self._mostrar_direita()
+
+    def _mostrar_direita(self) -> None:
+        """Janela larga: os dois painéis. Estreita: o da aba escolhida."""
+        estreita = self.width() < LARGURA_SEM_ABAS
+        passos = self.aba_passos.isChecked()
+        self.abas.setVisible(estreita)
+        self.linha_do_tempo.setVisible(not estreita or passos)
+        self.notificacoes.setVisible(not estreita or not passos)
+        if not estreita or not passos:
+            self._avisos_nao_vistos = 0
+        self._rotular_avisos()
+
+    def _contar_aviso(self) -> None:
+        if self.notificacoes.isHidden():
+            self._avisos_nao_vistos += 1
+            self._rotular_avisos()
+
+    def _rotular_avisos(self) -> None:
+        novos = self._avisos_nao_vistos
+        self.aba_avisos.setText(f"AVISOS ({novos if novos < 10 else '9+'})" if novos else "AVISOS")
+        nome = f"Notificações, {novos} sem ver" if novos else "Notificações"
+        self.aba_avisos.setAccessibleName(nome)
 
     def _criar_barra_de_chat(self) -> QHBoxLayout:
         seta = QLabel("➤")
