@@ -193,6 +193,70 @@ def _apoio(texto: str, estilo: str = "apoio") -> QLabel:
     return rotulo
 
 
+class ListaDePastas(QWidget):
+    """Pasta principal e as extras, com as recusas explicadas."""
+
+    def __init__(self, extras: tuple[str, ...]) -> None:
+        super().__init__()
+        listas = QVBoxLayout(self)
+        listas.setContentsMargins(0, 0, 0, 0)
+        listas.addWidget(_apoio(f"Pasta principal: {arquivos.raiz()}"))
+        self.lista = QListWidget()
+        self.lista.setAccessibleName("Outras pastas liberadas")
+        self.lista.setMaximumHeight(72)
+        self.lista.addItems(extras)
+        self.titulo = _apoio("")
+        listas.addWidget(self.titulo)
+        listas.addWidget(self.lista)
+        self.botao_adicionar = QPushButton("ADICIONAR PASTA…")
+        self.botao_adicionar.setAutoDefault(False)
+        self.botao_adicionar.clicked.connect(self._escolher)
+        self.botao_remover = QPushButton("REMOVER PASTA")
+        self.botao_remover.setAutoDefault(False)
+        self.botao_remover.clicked.connect(self.remover)
+        botoes = QHBoxLayout()
+        botoes.addWidget(self.botao_adicionar)
+        botoes.addWidget(self.botao_remover)
+        botoes.addStretch()
+        listas.addLayout(botoes)
+        self.recusa = _apoio("", "aviso")
+        self.recusa.hide()
+        listas.addWidget(self.recusa)
+        listas.addWidget(
+            _apoio(
+                "O que o Orion ler nelas pode ser enviado ao provedor do modelo. "
+                "Arquivos ocultos por ponto, como .env, ficam de fora."
+            )
+        )
+        self._atualizar()
+
+    def _escolher(self) -> None:
+        if escolhida := QFileDialog.getExistingDirectory(self, "Liberar pasta", str(Path.home())):
+            self.adicionar(escolhida)
+
+    def adicionar(self, caminho: str) -> None:
+        problema = arquivos.problema_na_pasta(caminho)
+        self.recusa.setText(f"✖ {problema}" if problema else "")
+        self.recusa.setVisible(bool(problema))
+        if not problema and str(pasta := Path(caminho).resolve()) not in self.liberadas():
+            self.lista.addItem(str(pasta))
+            self._atualizar()
+
+    def remover(self) -> None:
+        self.lista.takeItem(self.lista.currentRow())
+        self._atualizar()
+
+    def _atualizar(self) -> None:
+        ha_pastas = self.lista.count() > 0
+        self.lista.setVisible(ha_pastas)
+        self.botao_remover.setVisible(ha_pastas)
+        texto = "Outras pastas liberadas:" if ha_pastas else "Outras pastas liberadas: nenhuma."
+        self.titulo.setText(texto)
+
+    def liberadas(self) -> tuple[str, ...]:
+        return tuple(self.lista.item(i).text() for i in range(self.lista.count()))
+
+
 class AbaSeguranca(QWidget):
     def __init__(self, config: Config) -> None:
         super().__init__()
@@ -210,37 +274,9 @@ class AbaSeguranca(QWidget):
 
         permitido = QGroupBox("O que o Orion pode acessar")
         listas = QVBoxLayout(permitido)
-        listas.addWidget(_apoio(f"Pasta principal: {arquivos.raiz()}"))
-        self.pastas = QListWidget()
-        self.pastas.setAccessibleName("Outras pastas liberadas")
-        self.pastas.setMaximumHeight(72)
-        self.pastas.addItems(config.pastas_extras)
-        self.titulo_das_pastas = _apoio("")
-        listas.addWidget(self.titulo_das_pastas)
+        self.pastas = ListaDePastas(config.pastas_extras)
         listas.addWidget(self.pastas)
-        self.botao_adicionar = QPushButton("ADICIONAR PASTA…")
-        self.botao_adicionar.setAutoDefault(False)
-        self.botao_adicionar.clicked.connect(self._escolher_pasta)
-        self.botao_remover = QPushButton("REMOVER PASTA")
-        self.botao_remover.setAutoDefault(False)
-        self.botao_remover.clicked.connect(self.remover_pasta)
-        botoes = QHBoxLayout()
-        botoes.addWidget(self.botao_adicionar)
-        botoes.addWidget(self.botao_remover)
-        botoes.addStretch()
-        listas.addLayout(botoes)
-        self.recusa = _apoio("", "aviso")
-        self.recusa.hide()
-        listas.addWidget(self.recusa)
-        listas.addWidget(
-            _apoio(
-                "O que o Orion ler nelas pode ser enviado ao provedor do modelo. "
-                "Arquivos ocultos por ponto, como .env, ficam de fora."
-            )
-        )
         listas.addWidget(_apoio(f"Programas: {', '.join(abrir_app.APLICATIVOS)}"))
-
-        self._atualizar_pastas()
 
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
@@ -256,32 +292,6 @@ class AbaSeguranca(QWidget):
         for grupo in (confirmacao, permitido, logs):
             layout.addWidget(grupo)
         layout.addStretch()
-
-    def _escolher_pasta(self) -> None:
-        if escolhida := QFileDialog.getExistingDirectory(self, "Liberar pasta", str(Path.home())):
-            self.adicionar_pasta(escolhida)
-
-    def adicionar_pasta(self, caminho: str) -> None:
-        problema = arquivos.problema_na_pasta(caminho)
-        self.recusa.setText(f"✖ {problema}" if problema else "")
-        self.recusa.setVisible(bool(problema))
-        if not problema and str(pasta := Path(caminho).resolve()) not in self.liberadas():
-            self.pastas.addItem(str(pasta))
-            self._atualizar_pastas()
-
-    def remover_pasta(self) -> None:
-        self.pastas.takeItem(self.pastas.currentRow())
-        self._atualizar_pastas()
-
-    def _atualizar_pastas(self) -> None:
-        ha_pastas = self.pastas.count() > 0
-        self.pastas.setVisible(ha_pastas)
-        self.botao_remover.setVisible(ha_pastas)
-        texto = "Outras pastas liberadas:" if ha_pastas else "Outras pastas liberadas: nenhuma."
-        self.titulo_das_pastas.setText(texto)
-
-    def liberadas(self) -> tuple[str, ...]:
-        return tuple(self.pastas.item(i).text() for i in range(self.pastas.count()))
 
     def modo(self) -> Modo:
         return next(modo for modo, botao in self.modos.items() if botao.isChecked())
@@ -414,7 +424,7 @@ class Configuracoes(QDialog):
             reduzir_animacoes=self.aparencia.reduzir.isChecked(),
             escala=self.aparencia.escala.currentData(),
             ocultar_gpu=not self.aparencia.mostrar_gpu.isChecked(),
-            pastas_extras=self.seguranca.liberadas(),
+            pastas_extras=self.seguranca.pastas.liberadas(),
         )
         try:
             for nome, campos in self.campos.items():

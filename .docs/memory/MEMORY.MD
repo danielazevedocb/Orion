@@ -21,7 +21,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-Fechar os itens da v1 fora do roadmap: assistente de primeira execução, o resto do RF-11 (novas tentativas com espera e troca automática de perfil) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
+Fechar os itens da v1 fora do roadmap: o resto do RF-11 (novas tentativas com espera e troca automática de perfil) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
 
 ## Pendências
 

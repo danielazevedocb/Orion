@@ -43,6 +43,10 @@ O cabeçalho tem dois modos. **COMANDO** usa comandos fixos, sem IA nem chave. *
 
 **Web:** a busca usa a biblioteca `ddgs` (DuckDuckGo e outros buscadores), sem chave; por não ser uma API oficial, pode falhar. Páginas só são abertas se o endereço veio de uma busca ou foi digitado por você, e endereços da rede local são bloqueados.
 
+## Primeira execução
+
+Sem `config.json`, o Orion abre um assistente de 4 passos: boas-vindas, provedor e chave, modelos dos perfis e pastas permitidas. **PULAR ASSISTENTE** grava os valores padrão. Tudo pode ser mudado depois em AJUSTES.
+
 ## Segurança
 
 **Confirmação** (AJUSTES, aba Segurança):

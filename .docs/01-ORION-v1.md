@@ -189,7 +189,7 @@ Regra de cada fase: ferramenta testada sozinha → registrada → testada por te
 3. ~~Orçamento~~ — **decidido:** só modelos gratuitos por ora; pronto para modelo pago depois.
 4. ~~Quais pastas são permitidas e quais ficam sempre bloqueadas para o Orion?~~ **decidido:** `Documentos\Orion` é a principal e o usuário pode liberar outras; o resto fica bloqueado *(ver [Índice](00-ORION-Indice.md#10-registro-de-decisões))*.
 5. ~~Qual nível de confirmação o usuário aceita lembrar por sessão (se algum)?~~ **decidido:** só *Altera*, por ação, no modo Equilibrado, até o app fechar *(ver [Índice](00-ORION-Indice.md#10-registro-de-decisões))*.
-6. ~~Modelo do perfil Pesado~~ — **decidido:** `nvidia/nemotron-3-ultra-550b-a55b` (8/8 no teste de tool calling, 1 a 4 s), porque o Nemotron 3 Super foi descontinuado (HTTP 410). A escolha é feita em AJUSTES; numa instalação nova, o Pesado ainda vem com o modelo do Rápido.
+6. ~~Modelo do perfil Pesado~~ — **decidido:** `nvidia/nemotron-3-ultra-550b-a55b` (8/8 no teste de tool calling, 1 a 4 s), porque o Nemotron 3 Super foi descontinuado (HTTP 410). A escolha é feita em AJUSTES; numa instalação nova, o assistente de primeira execução já sugere esse modelo para o Pesado (quem pula o assistente fica com o do Rápido nos dois).
 
 ## 8. Inspirações (v1)
 
@@ -323,6 +323,8 @@ Assistente em 4 passos, no mesmo estilo:
 
 Ao terminar, o Orion faz uma saudação e mostra 3 exemplos de comando.
 
+O assistente aparece quando não há `config.json` (inclusive depois de apagar os dados). **Pular assistente** grava os valores padrão e ele não volta; fechar a janela não grava nada, e ele volta na próxima abertura se nada for salvo antes. A chave só é gravada ao concluir.
+
 ## D8. Estados vazios e de erro
 
 | Situação | Aparência | Ação |
@@ -391,7 +393,7 @@ QPushButton:hover { background: rgba(12, 36, 56, 0.82); border-color: #2DD9FF; }
 - [x] Barra de chat inferior com botão Enviar
 - [x] Cartão de confirmação com nível e selo de segredos ocultados
 - [x] Tela de configurações (LLM, Segurança, Aparência, Dados), com exportar e importar
-- [ ] Assistente de primeira execução (4 passos)
+- [x] Assistente de primeira execução (4 passos)
 - [x] Estados vazios e de erro em todos os painéis
 - [x] Animação pausa em segundo plano; opção de reduzir animações
 - [x] Maquete em [`mockup.png`](mockup.png)

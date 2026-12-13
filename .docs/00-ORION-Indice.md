@@ -242,3 +242,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Falta de rede aparece pelo aviso do Windows (sem rede ou só rede local) ou por falha ao conectar (limite de 4 s). Chave inválida vira atalho na notificação, sem abrir a janela sozinha |
 | 2026-12-12 | Notificações só em memória (até 50); trazem o nome da ação, nunca o conteúdo do resultado |
 | 2026-12-12 | Dados: exportar e importar sem chaves; apagar tudo remove configurações, chaves, logs e conversa, e fecha o app. Arquivos em `Documentos\Orion` e nas pastas liberadas ficam |
+| 2026-12-12 | Primeira execução: assistente quando não há `config.json`; Pular não o mostra de novo, fechar a janela mostra. O mesmo provedor vale para os dois perfis |

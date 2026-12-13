@@ -601,6 +601,14 @@ class Janela(QWidget):
             self._ao_mudar_rede()
             self.entrada.setFocus()
 
+    def saudar(self) -> None:
+        """Depois do assistente. Um exemplo por habilidade, todos úteis numa instalação nova."""
+        exemplos = "\n".join(
+            f"• {h.acoes[0].exemplo}" for h in self.registro.habilidades if h.acoes[0].exemplo
+        )
+        saudacao = f"Olá! Eu sou o Orion. Para começar, experimente:\n{exemplos}"
+        self.historico.adicionar("assistant", saudacao, enviar=False)
+
     def _ao_importar(self) -> None:
         self.botoes_de_perfil[self.config.ativo].setChecked(True)
         self.contexto.lembradas.clear()  # o modo de confirmação pode ter mudado

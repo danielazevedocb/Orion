@@ -4,6 +4,7 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from app import config, registros
+from app.assistente import Assistente, primeira_execucao
 from app.janela import Janela
 from app.llm import carregar_env
 
@@ -27,8 +28,19 @@ def main() -> int:
     app = QApplication(sys.argv)
     if escala_nossa:  # os programas abertos pelo Orion não devem herdar a escala
         del os.environ["QT_SCALE_FACTOR"]
+    saudar = False
+    if primeira_execucao():
+        # Fechar o assistente não pode encerrar o app antes de a janela existir.
+        app.setQuitOnLastWindowClosed(False)
+        assistente = Assistente(ajustes)
+        assistente.exec()
+        saudar = assistente.concluiu
+        assistente.deleteLater()
+        app.setQuitOnLastWindowClosed(True)
     janela = Janela()
     janela.show()
+    if saudar:
+        janela.saudar()
     return app.exec()
 
 

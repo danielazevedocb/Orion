@@ -147,14 +147,17 @@ def test_ajustes_adicionam_e_removem(app_qt, extra, tmp_path):
     outra.mkdir()
     dialogo = modulo_janela.Configuracoes(config.carregar())
 
-    dialogo.seguranca.adicionar_pasta(str(tmp_path / "sistema"))
-    assert not dialogo.seguranca.recusa.isHidden()
-    dialogo.seguranca.adicionar_pasta(str(outra))
-    dialogo.seguranca.adicionar_pasta(str(outra))
-    assert len(dialogo.seguranca.liberadas()) == 2 and dialogo.seguranca.recusa.isHidden()
+    dialogo.seguranca.pastas.adicionar(str(tmp_path / "sistema"))
+    assert not dialogo.seguranca.pastas.recusa.isHidden()
+    dialogo.seguranca.pastas.adicionar(str(outra))
+    dialogo.seguranca.pastas.adicionar(str(outra))
+    assert (
+        len(dialogo.seguranca.pastas.liberadas()) == 2
+        and dialogo.seguranca.pastas.recusa.isHidden()
+    )
 
-    dialogo.seguranca.pastas.setCurrentRow(0)
-    dialogo.seguranca.remover_pasta()
+    dialogo.seguranca.pastas.lista.setCurrentRow(0)
+    dialogo.seguranca.pastas.remover()
     assert dialogo.salvar()
     assert config.carregar().pastas_extras == (str(outra.resolve()),)
 
