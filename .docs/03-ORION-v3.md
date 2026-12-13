@@ -99,6 +99,15 @@ Visualização em grafo, no estilo do "graph view" do Obsidian, dos projetos do 
 ### Futuro (depois da v3): zoom semântico
 Ao entrar em um projeto, mostrar o grafo de código (arquivos, módulos, imports e funções), construído por análise sintática (Tree-sitter), e não por LLM.
 
+### Futuro: ideias para avaliar (sem fase definida)
+Vistas na página do assistente comercial [Kobi](https://kobiia.com.br/) em 2026-12-13. Aproveitar só a ideia, nunca nome, personagem, textos ou arte.
+
+- **Timers e lembretes:** habilidade nova ("timer de 10 minutos para a pizza"), também no modo COMANDO, sem IA.
+- **"Como está meu PC?":** responder no chat com CPU, RAM e GPU, que os painéis já medem.
+- **Desfazer:** ações que movem ou organizam arquivos pedem confirmação e podem ser desfeitas.
+
+Fora por ora, por custo alto e pouco ganho: acessórios do personagem, acesso pelo celular por QR Code e widgets na área de trabalho.
+
 <a id="seguranca-v3"></a>
 ## 3. Segurança específica da v3
 - **Acesso remoto:** só máquinas da lista permitida; comandos que alteram pedem confirmação; credenciais no `keyring`; registro completo no log.
