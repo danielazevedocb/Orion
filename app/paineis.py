@@ -1,9 +1,11 @@
 """Painéis de vidro das colunas laterais."""
 
 from PySide6.QtCore import (
+    QAbstractAnimation,
     QDateTime,
     QEasingCurve,
     QLocale,
+    QObject,
     QRectF,
     Qt,
     QTimer,
@@ -29,15 +31,69 @@ _GIB = 1024**3
 SEM_VALOR = "—"
 
 
-def brilho(alfa: int = 38, raio: int = 18) -> QGraphicsDropShadowEffect:
-    """Sombra ciano suave. Não use em widgets animados: o efeito redesenha tudo."""
-    efeito = QGraphicsDropShadowEffect()
+def _sombrear(efeito: QGraphicsDropShadowEffect, alfa: int, raio: int) -> None:
     cor = QColor(tema.ACCENT)
     cor.setAlpha(alfa)
     efeito.setColor(cor)
     efeito.setBlurRadius(raio)
     efeito.setOffset(0, 0)
+
+
+def brilho(alfa: int = 38, raio: int = 18) -> QGraphicsDropShadowEffect:
+    """Sombra ciano suave. Não use em widgets animados: o efeito redesenha tudo."""
+    efeito = QGraphicsDropShadowEffect()
+    _sombrear(efeito, alfa, raio)
     return efeito
+
+
+class Surgimento(QGraphicsDropShadowEffect):
+    """A sombra de `brilho` que também faz o painel aparecer, subindo alguns pixels."""
+
+    DESLOCAMENTO = 8  # px; cabe na margem do desfoque
+
+    def __init__(self) -> None:
+        super().__init__()
+        _sombrear(self, 38, 18)
+        self.progresso = 0.0
+
+    def definir(self, progresso: float) -> None:
+        self.progresso = max(0.0, min(1.0, progresso))
+        self.update()
+
+    def draw(self, pintor: QPainter) -> None:
+        pintor.save()
+        pintor.setOpacity(self.progresso)
+        pintor.translate(0, (1 - self.progresso) * self.DESLOCAMENTO)
+        super().draw(pintor)
+        pintor.restore()
+
+
+ENTRADA_MS = 250
+ESCALONAMENTO_MS = 60
+
+
+def animar_entrada(paineis: list[QWidget], pai: QObject) -> QVariantAnimation:
+    """Um relógio só para todos: cada painel começa um pouco depois do anterior."""
+    efeitos = []
+    for painel in paineis:
+        efeito = Surgimento()
+        painel.setGraphicsEffect(efeito)  # substitui a sombra, que era igual
+        efeitos.append(efeito)
+    total = ENTRADA_MS + ESCALONAMENTO_MS * max(0, len(efeitos) - 1)
+    animacao = QVariantAnimation(pai)
+    animacao.setStartValue(0.0)
+    animacao.setEndValue(float(total))
+    animacao.setDuration(total)
+
+    def avancar(instante: float) -> None:
+        for ordem, efeito in enumerate(efeitos):
+            parte = (instante - ordem * ESCALONAMENTO_MS) / ENTRADA_MS
+            suave = 1 - (1 - max(0.0, min(1.0, parte))) ** 3
+            efeito.definir(suave)
+
+    animacao.valueChanged.connect(avancar)
+    animacao.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
+    return animacao
 
 
 class PainelVidro(QFrame):

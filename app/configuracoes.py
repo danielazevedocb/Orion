@@ -37,6 +37,7 @@ from app import dados, registros, segredos
 from app.config import (
     ESCALAS,
     NOMES_DE_PERFIL,
+    QUADROS,
     RETENCAO_MAXIMA,
     SUGESTOES_DE_MODELO,
     Config,
@@ -403,10 +404,19 @@ class AbaAparencia(QWidget):
         coluna.addWidget(self.reduzir)
         coluna.addWidget(
             _apoio(
-                "A cabeça para de girar, varrer e soltar partículas; só o brilho continua. "
+                "A cabeça para de girar, varrer e soltar partículas, só o brilho continua, e as "
+                "cores trocam na hora. Os painéis abrem sem animação de entrada. "
                 "Com as animações do Windows desligadas, isso já vale."
             )
         )
+        self.fps = QComboBox()
+        for valor in QUADROS:
+            self.fps.addItem(f"{valor} por segundo", valor)
+        self.fps.setCurrentIndex(QUADROS.index(config.fps))
+        quadros = QFormLayout()
+        quadros.addRow("Quadros da cabeça", self.fps)
+        coluna.addLayout(quadros)
+        coluna.addWidget(_apoio("Com 30, a animação gasta menos processador."))
 
         paineis = QGroupBox("Painéis")
         caixa = QVBoxLayout(paineis)
@@ -537,6 +547,7 @@ class Configuracoes(QDialog):
             retencao_dias=self.seguranca.retencao.value(),
             reduzir_animacoes=self.aparencia.reduzir.isChecked(),
             escala=self.aparencia.escala.currentData(),
+            fps=self.aparencia.fps.currentData(),
             ocultar_gpu=not self.aparencia.mostrar_gpu.isChecked(),
             pastas_extras=self.seguranca.pastas.liberadas(),
             programas_extras=self.seguranca.programas.liberados(),

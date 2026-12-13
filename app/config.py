@@ -24,6 +24,7 @@ _HOSTS_LOCAIS = {"localhost", "127.0.0.1", "::1"}
 RETENCAO_PADRAO = 30  # dias de log
 RETENCAO_MAXIMA = 365
 ESCALAS = (90, 100, 110, 125)  # % do tamanho da interface
+QUADROS = (60, 30)  # por segundo, com a janela em primeiro plano
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class Config:
     modo_confirmacao: Modo = Modo.EQUILIBRADO
     retencao_dias: int = RETENCAO_PADRAO
     reduzir_animacoes: bool = False
+    fps: int = 60
     escala: int = 100
     ocultar_gpu: bool = False
     pastas_extras: tuple[str, ...] = ()  # liberadas além de Documentos\Orion
@@ -119,6 +121,8 @@ def de_dados(dados: dict) -> Config:
         config.reduzir_animacoes = dados["reduzir_animacoes"]
     if type(dados.get("escala")) is int and dados["escala"] in ESCALAS:
         config.escala = dados["escala"]
+    if type(dados.get("fps")) is int and dados["fps"] in QUADROS:
+        config.fps = dados["fps"]
     if type(dados.get("ocultar_gpu")) is bool:
         config.ocultar_gpu = dados["ocultar_gpu"]
     if type(dados.get("troca_automatica")) is bool:
@@ -141,6 +145,7 @@ def para_dados(config: Config) -> dict:
         "retencao_dias": config.retencao_dias,
         "reduzir_animacoes": config.reduzir_animacoes,
         "escala": config.escala,
+        "fps": config.fps,
         "ocultar_gpu": config.ocultar_gpu,
         "pastas_extras": list(config.pastas_extras),
         "programas_extras": dict(config.programas_extras),

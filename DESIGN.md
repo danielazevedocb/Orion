@@ -32,6 +32,8 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Medida sem valor: traço e a legenda "sem dados" na mesma linha, sem aumentar o painel.
 - Notificação com ação termina em "abrir AJUSTES" e responde a clique ou Enter.
 - Configurações abrem com 760 × 660 e a aba Segurança rola: as listas de pastas e programas crescem sem passar de uma tela de 720 px.
+- Cabeça a 60 ou 30 quadros por segundo (aba Aparência). Troca de estado: a cor da cabeça e do halo vai à nova em 300 ms.
+- Na abertura, os painéis surgem com fade e 8 px de subida em 250 ms, 60 ms um após o outro; só uma vez. Com animações reduzidas, não há entrada nem transição de cor.
 - Janela minimizada pausa a animação; em segundo plano, cai para 10 quadros por segundo.
 
 ## Microcopy

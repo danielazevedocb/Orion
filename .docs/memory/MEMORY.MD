@@ -23,7 +23,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-Fechar os itens da v1 fora do roadmap: os ajustes de D9 (30/60 fps, entrada dos painéis, transição de cor) ([v1](../01-ORION-v1.md#design-da-v1)). RF-12 (custos e uso) espera um modelo pago.
+Conferir os critérios ainda não medidos da v1: CPU da interface abaixo de 10% em ociosidade, exportar e importar em outro computador e o aviso de offline em até 5 s com a rede desligada ([v1](../01-ORION-v1.md#3-critérios-de-aceitação-v1)). RF-12 (custos e uso) espera um modelo pago.
 
 ## Pendências
 

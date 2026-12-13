@@ -65,6 +65,7 @@ from app.paineis import (
     PainelHora,
     PainelSistema,
     PainelVidro,
+    animar_entrada,
     brilho,
 )
 from app.permissoes import Pergunta
@@ -194,6 +195,7 @@ class Janela(QWidget):
         self.config = configuracao.carregar()
         self.contexto = Contexto(self.config.modo_confirmacao)
 
+        self._entrou = False  # a entrada dos painéis roda uma vez
         self.cabeca = Cabeca()
         self.cabeca.reduzir(self.config.reduzir_animacoes)
         self.historico = Historico(animar=not self.cabeca.reduzir_movimento)
@@ -235,6 +237,8 @@ class Janela(QWidget):
         """Leva a opção de reduzir animações a tudo o que se move, sem reabrir o app."""
         self.cabeca.reduzir(self.config.reduzir_animacoes)
         animar = not self.cabeca.reduzir_movimento
+        self.cabeca.definir_fps(self.config.fps)
+        self._ajustar_quadros()
         for parte in (self.historico, self.painel_sistema, self.painel_gpu, self.linha_do_tempo):
             parte.animar(animar)
         if animar:
@@ -895,11 +899,28 @@ class Janela(QWidget):
         pintor.fillRect(self.rect(), fundo)
         pintor.end()
 
+    def _ajustar_quadros(self) -> None:
+        """Parada se minimizada, devagar em segundo plano, no limite escolhido em primeiro."""
+        temporizador = self.cabeca.temporizador
+        if self.isMinimized():
+            temporizador.stop()
+        elif self.isActiveWindow():
+            temporizador.start(self.cabeca.intervalo_ms)
+        else:
+            temporizador.start(Cabeca.INTERVALO_SEGUNDO_PLANO_MS)
+
+    def showEvent(self, evento) -> None:  # noqa: N802
+        super().showEvent(evento)
+        if not self._entrou:
+            self._entrou = True
+            if not self.cabeca.reduzir_movimento:
+                # Depois de o layout assentar; só os painéis que estiverem à vista.
+                animar_entrada([p for p in self.findChildren(PainelVidro) if p.isVisible()], self)
+
     def changeEvent(self, evento: QEvent) -> None:  # noqa: N802
         if evento.type() in (QEvent.Type.WindowStateChange, QEvent.Type.ActivationChange):
-            temporizador = self.cabeca.temporizador
+            self._ajustar_quadros()
             if self.isMinimized():
-                temporizador.stop()
                 if self.pulso.state() == QAbstractAnimation.State.Running:
                     self.pulso.pause()
                 self.relogio_de_metricas.stop()
@@ -908,11 +929,6 @@ class Janela(QWidget):
                     self.relogio_de_metricas.start(1000)
                 if self.pulso.state() == QAbstractAnimation.State.Paused:
                     self.pulso.resume()
-                temporizador.start(
-                    Cabeca.INTERVALO_MS
-                    if self.isActiveWindow()
-                    else Cabeca.INTERVALO_SEGUNDO_PLANO_MS
-                )
         super().changeEvent(evento)
 
     def closeEvent(self, evento) -> None:  # noqa: N802

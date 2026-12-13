@@ -120,14 +120,33 @@ def _animacoes_do_sistema_ligadas() -> bool:
     return bool(ligado.value)
 
 
-def _cor(hexadecimal: str, alfa: int) -> QColor:
+class TransicaoDeCor:
+    """Vai da cor que está na tela até o novo alvo, sem saltar se o alvo mudar no meio."""
+
+    DURACAO = 0.3  # segundos
+
+    def __init__(self, cor: str) -> None:
+        self._origem = self._alvo = self._atual = QColor(cor)
+        self._desde = 0.0
+
+    def em(self, alvo: str, t: float, imediata: bool = False) -> QColor:
+        alvo = QColor(alvo)
+        if alvo != self._alvo:
+            self._origem, self._alvo, self._desde = self._atual, alvo, t
+        parte = 1.0 if imediata else min(1.0, max(0.0, (t - self._desde) / self.DURACAO))
+        origem, fim = self._origem.getRgbF()[:3], alvo.getRgbF()[:3]
+        mistura = (a + (b - a) * parte for a, b in zip(origem, fim, strict=True))
+        self._atual = QColor.fromRgbF(*mistura)
+        return self._atual
+
+
+def _cor(hexadecimal: str | QColor, alfa: int) -> QColor:
     cor = QColor(hexadecimal)
     cor.setAlpha(max(0, min(255, alfa)))
     return cor
 
 
 class Cabeca(QWidget):
-    INTERVALO_MS = 16
     INTERVALO_SEGUNDO_PLANO_MS = 100
 
     def __init__(self) -> None:
@@ -136,6 +155,8 @@ class Cabeca(QWidget):
         self.setAccessibleName("Cabeça holográfica do Orion")
         self.pontos, self.arestas = _criar_malha()
         self.tracos = _criar_tracos()
+        self.intervalo_ms = 1000 // 60  # em primeiro plano
+        self._transicao = TransicaoDeCor(tema.ACCENT)
         self.reduzir(False)
         self.estado = "ocioso"
         self._ferramenta = ""
@@ -148,12 +169,15 @@ class Cabeca(QWidget):
         self.temporizador = QTimer(self)
         self.temporizador.setTimerType(Qt.TimerType.PreciseTimer)
         self.temporizador.timeout.connect(self.update)
-        self.temporizador.start(self.INTERVALO_MS)
+        self.temporizador.start(self.intervalo_ms)
 
     def reduzir(self, pela_configuracao: bool) -> None:
         """A opção do Orion soma à do Windows: nenhuma das duas religa a outra."""
         self.reduzir_movimento = pela_configuracao or not _animacoes_do_sistema_ligadas()
         self.update()
+
+    def definir_fps(self, fps: int) -> None:
+        self.intervalo_ms = 1000 // fps
 
     def definir_estado(self, estado: str) -> None:
         self.estado = estado
@@ -195,6 +219,7 @@ class Cabeca(QWidget):
         cor_base = tema.AZUL if pensando else tema.WARN if confirmando else tema.ACCENT
         if self.estado == "erro" and t < self._erro_ate:
             cor_base = tema.DANGER
+        cor_base = self._transicao.em(cor_base, t, imediata=self.reduzir_movimento)
         brilho = 0.85 + 0.15 * math.sin(2 * math.pi * t / 4)
 
         self._desenhar_halo(pintor, centro, raio, cor_base)
