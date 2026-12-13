@@ -205,10 +205,3 @@ class PainelGpu(PainelVidro):
         )
         calor = SEM_VALOR if gpu.temperatura is None else f"{gpu.temperatura} °C"
         self.detalhe.setText(f"{memoria} · {calor}")
-
-
-def painel_vazio(titulo: str, explicacao: str) -> PainelVidro:
-    painel = PainelVidro(titulo)
-    painel.adicionar_texto(explicacao)
-    painel.corpo.addStretch()
-    return painel

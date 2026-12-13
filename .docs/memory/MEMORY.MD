@@ -20,7 +20,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-Fechar os itens da v1 fora do roadmap: painel de notificações, estados de erro e pastas configuráveis, exportar, importar e apagar dados, assistente de primeira execução, modo offline (RF-11) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
+Fechar os itens da v1 fora do roadmap: estados de erro e pastas configuráveis, exportar, importar e apagar dados, assistente de primeira execução, modo offline (RF-11) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
 
 ## Pendências
 

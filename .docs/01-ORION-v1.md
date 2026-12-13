@@ -385,7 +385,7 @@ QPushButton:hover { background: rgba(12, 36, 56, 0.82); border-color: #2DD9FF; }
 - [x] Três colunas com painéis de vidro e título em caixa alta
 - [x] Cabeça wireframe animada, halo na base e título do palco
 - [x] Estados da cabeça (ocioso, pensando, executando, confirmação, erro)
-- [ ] Painéis de Hora, Sistema, GPU, Agentes, Linha do tempo e Notificações
+- [x] Painéis de Hora, Sistema, GPU, Agentes, Linha do tempo e Notificações
 - [x] Barra de chat inferior com botão Enviar
 - [x] Cartão de confirmação com nível e selo de segredos ocultados
 - [ ] Tela de configurações (LLM, Segurança, Aparência), com exportar e importar

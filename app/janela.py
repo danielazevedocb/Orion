@@ -44,13 +44,13 @@ from app.historico import Historico
 from app.linha_do_tempo import LinhaDoTempo
 from app.llm import conversar, criar_cliente, traduzir_erro
 from app.metricas import Monitor
+from app.notificacoes import Notificacoes
 from app.paineis import (
     PainelGpu,
     PainelHora,
     PainelSistema,
     PainelVidro,
     brilho,
-    painel_vazio,
 )
 from app.permissoes import Pergunta
 from app.segredos import obter_chave
@@ -162,6 +162,8 @@ class Janela(QWidget):
         self.registro = Registro()
         self._parcial = ""
         self._achados: Achados = set()
+        self._ferramenta = ""
+        self._falha_avisada = False
         self.config = configuracao.carregar()
         self.contexto = Contexto(self.config.modo_confirmacao)
 
@@ -295,8 +297,9 @@ class Janela(QWidget):
         direita = QVBoxLayout()
         direita.setSpacing(10)
         self.linha_do_tempo = LinhaDoTempo(animar)
-        direita.addWidget(self.linha_do_tempo, stretch=2)
-        direita.addWidget(painel_vazio("Notificações", "Nenhuma notificação."), stretch=1)
+        direita.addWidget(self.linha_do_tempo, stretch=3)
+        self.notificacoes = Notificacoes()
+        direita.addWidget(self.notificacoes, stretch=2)
 
         colunas = QHBoxLayout()
         colunas.setSpacing(10)
@@ -396,6 +399,7 @@ class Janela(QWidget):
     def _iniciar(self, pedido: Pedido) -> None:
         self._definir_estado("pensando")
         self._parcial = ""
+        self._falha_avisada = False
         self._pedido = pedido
         self._ocupar(True)
         pedido.recebeu.connect(self._ao_receber)
@@ -418,6 +422,7 @@ class Janela(QWidget):
             configuracao.salvar(self.config)
         except OSError:
             log.warning("não foi possível salvar o perfil ativo", exc_info=True)
+            self.notificacoes.adicionar("erro", "Não consegui salvar o perfil ativo.")
 
     def abrir_ajustes(self) -> None:
         if self._pedido is None:
@@ -460,6 +465,7 @@ class Janela(QWidget):
     @Slot(str, object)
     def _ao_usar_ferramenta(self, nome: str, argumentos: object) -> None:
         self._parcial = ""  # o texto anterior à ferramenta não faz parte da resposta
+        self._ferramenta = nome
         self.cabeca.mostrar_ferramenta(nome)
         self.estado_agente.setText(f"Executando {nome}")
         self.linha_do_tempo.concluir("ok")  # o "pensando" que levou à chamada
@@ -468,6 +474,12 @@ class Janela(QWidget):
 
     @Slot(bool, str)
     def _ao_terminar_ferramenta(self, ok: bool, resultado: str) -> None:
+        # Só o nome da ação: o resultado pode trazer conteúdo de arquivos ou da web.
+        situacao = "concluída" if ok else "não concluída"
+        self.notificacoes.adicionar(
+            "ok" if ok else "aviso", f"{self._ferramenta}: ação {situacao}."
+        )
+        self._falha_avisada = self._falha_avisada or not ok
         passo = next(
             (p for p in reversed(self.linha_do_tempo.passos) if p.estado == "andamento"), None
         )
@@ -481,6 +493,8 @@ class Janela(QWidget):
 
     @Slot(object)
     def _ao_ocultar(self, achados: Achados) -> None:
+        # Só chega de novo quando o filtro acha mais do que antes.
+        self.notificacoes.adicionar("aviso", f"Segredos ocultados: {resumir(achados)}.")
         self._achados = achados
         self.selo.setText(frase(len(achados)))
         self.selo.show()
@@ -514,6 +528,9 @@ class Janela(QWidget):
 
     @Slot(str)
     def _ao_falhar(self, mensagem: str) -> None:
+        # No modo COMANDO a falha da ação já virou notificação.
+        if not (self._falha_avisada and self._pedido is not None and self._pedido.comando):
+            self.notificacoes.adicionar("erro", mensagem)
         self.linha_do_tempo.concluir("falha", ocultar(mensagem)[:LIMITE_DO_DETALHE], "falhou")
         if self._parcial:
             self.historico.adicionar("assistant", self._parcial, enviar=False)

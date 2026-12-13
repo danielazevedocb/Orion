@@ -239,3 +239,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Filtro de segredos por padrões, aplicado a tudo o que vai ao LLM e ao log; não reconhece todo segredo |
 | 2026-12-12 | Log em `%LOCALAPPDATA%\Orion\logs\`, com retenção de 30 dias (configurável); o conteúdo de arquivos e páginas não é gravado |
 | 2026-12-12 | As pastas permitidas passam a ser escolhidas pelo usuário, como no design da v1; a implementar. Até lá vale só `Documentos\Orion` |
+| 2026-12-12 | Notificações só em memória (até 50); trazem o nome da ação, nunca o conteúdo do resultado |
