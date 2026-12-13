@@ -232,3 +232,6 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Chave no `keyring`, por perfil e por provedor, a partir da fase 2; `.env` fica só como reserva de desenvolvimento |
 | 2026-12-12 | Nemotron 3 Super descontinuado; Pesado = `nvidia/nemotron-3-ultra-550b-a55b` (8/8 no teste de tool calling) |
 | 2026-12-12 | Painéis: CPU e RAM pelo `psutil`. Sob carga, o Gerenciador de Tarefas marcou o tempo ocupado (46%, `psutil` 46,6%) e não o `% Processor Utility` (60,8%); GPU, VRAM e temperatura pelo NVML. O uso de GPU fica no NVML, mesmo diferindo do "GPU %" do Gerenciador de Tarefas (decisão do usuário); o critério do RF-07 foi ajustado |
+| 2026-12-12 | Arquivos: o Orion só acessa `Documentos\Orion`; cria apenas arquivos de texto, sem sobrescrever nem apagar |
+| 2026-12-12 | Busca na web com `ddgs` (sem chave, não oficial); páginas só abrem se o endereço veio de uma busca ou do usuário, e a rede local é bloqueada |
+| 2026-12-12 | Habilidades em `app/skills/` (um arquivo cada, descoberto sozinho) e ferramentas em `app/tools/`; ação que não é de leitura só roda com confirmação |

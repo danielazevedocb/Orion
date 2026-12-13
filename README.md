@@ -2,7 +2,7 @@
 
 Assistente desktop para Windows que entende pedidos em linguagem natural e executa ações no computador. Feito em Python e PySide6.
 
-**Status:** v1 em desenvolvimento. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável e a ferramenta de abrir aplicativos. O caminho com o LLM ainda não foi testado com uma chave real.
+**Status:** v1 em desenvolvimento. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável, os painéis de CPU, RAM e GPU e três habilidades: abrir aplicativos, arquivos e busca na web.
 
 ## Requisitos
 
@@ -17,7 +17,7 @@ No PowerShell, na pasta do projeto:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 psutil==7.2.2 nvidia-ml-py==13.620.70
+.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 psutil==7.2.2 nvidia-ml-py==13.620.70 ddgs==9.16.1
 ```
 
 Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python dele diretamente.
@@ -28,7 +28,20 @@ Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python de
 .venv\Scripts\python -m app
 ```
 
-O cabeçalho tem dois modos. **COMANDO** funciona sem chave, com pedidos como `abrir calculadora`. **AGENTE** usa o modelo e exige a chave. O app abre em AGENTE quando há chave e em COMANDO quando não há. Programas permitidos: bloco de notas, calculadora, explorador de arquivos, paint e chrome.
+O cabeçalho tem dois modos. **COMANDO** usa comandos fixos, sem IA nem chave. **AGENTE** usa o modelo e exige a chave. O app abre em AGENTE quando há chave e em COMANDO quando não há.
+
+| Habilidade | Exemplo no modo COMANDO |
+|---|---|
+| Abrir aplicativos (bloco de notas, calculadora, explorador de arquivos, paint, chrome) | `abrir calculadora` |
+| Listar arquivos | `listar arquivos` |
+| Ler arquivo | `ler arquivo notas.txt` |
+| Criar arquivo | `criar arquivo notas.txt com comprar café` |
+| Pesquisar na web | `pesquisar previsão do tempo em Fortaleza` |
+| Ler página | `ler página https://exemplo.com` |
+
+**Arquivos:** o Orion só enxerga `Documentos\Orion`. Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, e o filtro de segredos ainda não existe: não guarde senhas nessa pasta.
+
+**Web:** a busca usa a biblioteca `ddgs` (DuckDuckGo e outros buscadores), sem chave; por não ser uma API oficial, pode falhar. Páginas só são abertas se o endereço veio de uma busca ou foi digitado por você, e endereços da rede local são bloqueados.
 
 ## Chave e perfis
 
@@ -40,7 +53,7 @@ Para desenvolvimento, `NVIDIA_API_KEY` no arquivo `.env` (copie de `.env.example
 
 ## Avaliar o modelo
 
-Envia 8 pedidos de teste e mostra quantos o modelo resolveu, sem abrir nenhum programa. Exige a chave.
+Envia 13 pedidos e um teste de injeção de instruções, e mostra quantos o modelo resolveu. Nada é aberto, gravado ou pesquisado. Exige a chave.
 
 ```powershell
 .venv\Scripts\python -m app.avaliar            # perfil Rápido
@@ -62,7 +75,9 @@ O hook de pre-commit roda `ruff check` e `ruff format`. Ele não roda os testes.
 
 | Caminho | Conteúdo |
 |---|---|
-| `app/` | Código do app: janela, painéis, leitura de CPU/RAM/GPU, histórico, configurações, cabeça animada, loop do LLM, ferramenta e fontes |
+| `app/` | Código do app: janela, painéis, leitura de CPU/RAM/GPU, histórico, configurações, cabeça animada, loop do LLM e fontes |
+| `app/skills/` | Habilidades: cada arquivo declara ações, níveis e comandos |
+| `app/tools/` | Ferramentas que executam as ações |
 | `tests/` | Testes com pytest |
 | `.docs/` | Planejamento das fases v1, v2 e v3 |
 | `DESIGN.md` | Base visual |

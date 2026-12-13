@@ -160,8 +160,8 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | 1 | Janela com cabeça animada e chat | ✔ concluída |
 | 2 | LLM da NVIDIA respondendo em texto e tela de configurações (perfis Rápido e Pesado) | ✔ concluída, com streaming e chave no `keyring` (antecipada da fase 5) |
 | 3 | Painéis de CPU, RAM e GPU | ✔ concluída |
-| 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web | ◐ parcial: abrir apps e seletor Comando/Agente prontos |
-| 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ◐ parcial: chave no `keyring` (feita na fase 2), lista de programas permitidos e logs no terminal |
+| 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web | ✔ concluída, com confirmação para criar arquivos (antecipada da fase 5) |
+| 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ◐ parcial: chave no `keyring` (feita na fase 2), lista de programas permitidos e logs no terminal, cartão de confirmação básico |
 
 Situação em 2026-12-12. Do RF-09, já é possível ver, editar, apagar e limpar o histórico; faltam o limite por tokens, o resumo automático e o filtro de dados sensíveis.
 
@@ -187,7 +187,7 @@ Regra de cada fase: ferramenta testada sozinha → registrada → testada por te
 1. ~~Modelos da NVIDIA~~ (Pesado trocado em 2026-12-12, ver item 6) — **decidido:** Rápido = Nemotron 3.5 Lightning, Pesado = Nemotron 3 Super *(ver [Índice](00-ORION-Indice.md#9-decisões-da-v1-respondidas))*.
 2. ~~LLM local~~ — **decidido:** perfil opcional; RTX 3060 8 GB VRAM, 16 GB RAM.
 3. ~~Orçamento~~ — **decidido:** só modelos gratuitos por ora; pronto para modelo pago depois.
-4. Quais pastas são permitidas e quais ficam sempre bloqueadas para o Orion?
+4. ~~Quais pastas são permitidas e quais ficam sempre bloqueadas para o Orion?~~ **decidido:** só `Documentos\Orion`; todo o resto fica bloqueado *(ver [Índice](00-ORION-Indice.md#10-registro-de-decisões))*.
 5. Qual nível de confirmação o usuário aceita lembrar por sessão (se algum)?
 6. ~~Modelo do perfil Pesado~~ — **decidido:** `nvidia/nemotron-3-ultra-550b-a55b` (8/8 no teste de tool calling, 1 a 4 s), porque o Nemotron 3 Super foi descontinuado (HTTP 410). A escolha é feita em AJUSTES; numa instalação nova, o Pesado ainda vem com o modelo do Rápido.
 

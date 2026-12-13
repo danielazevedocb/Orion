@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,11 +8,12 @@ import pytest
 from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication
 
-from app import abrir_app as ferramenta
 from app import janela as modulo_janela
 from app import llm
 from app.config import Perfil
-from app.janela import Janela, comando_direto
+from app.janela import Janela
+from app.skills import Acao, Habilidade, Nivel, Registro
+from app.tools import abrir_app as ferramenta
 
 
 @pytest.fixture
@@ -57,14 +59,41 @@ def test_programa_ausente(monkeypatch):
 @pytest.mark.parametrize(
     ("texto", "esperado"),
     [
-        ("abrir calculadora", "calculadora"),
-        ("Abre o Bloco de Notas", "bloco de notas"),
+        ("abrir calculadora", ("abrir_app", {"nome": "calculadora"})),
+        ("listar arquivos", ("listar_arquivos", {})),
+        ("liste os arquivos da pasta notas", ("listar_arquivos", {"pasta": "notas"})),
+        ("ler arquivo minha lista.txt", ("ler_arquivo", {"caminho": "minha lista.txt"})),
+        (
+            "criar arquivo a.txt com pão\ne leite",
+            ("criar_arquivo", {"caminho": "a.txt", "conteudo": "pão\ne leite"}),
+        ),
+        ("pesquisar sobre PySide6", ("buscar_web", {"consulta": "PySide6"})),
+        ("ler página https://exemplo.com/a", ("ler_pagina", {"url": "https://exemplo.com/a"})),
         ("como abrir uma conta?", None),
-        ("abre o cmd", None),
+        ("qual é a capital do Ceará?", None),
     ],
 )
 def test_comando_direto(texto, esperado):
-    assert comando_direto(texto) == esperado
+    assert Registro().interpretar(texto) == esperado
+
+
+def registro_falso(executar, nivel=Nivel.LEITURA, externo=False):
+    """Registro com uma ação abrir_app de mentira."""
+    acao = Acao(
+        nome="abrir_app",
+        descricao="teste",
+        nivel=nivel,
+        executar=lambda args, _: executar(args["nome"]),
+        parametros={"nome": {"type": "string"}},
+        obrigatorios=("nome",),
+        comandos=(re.compile(r"abrir (?P<nome>.+)$"),),
+        externo=externo,
+    )
+    return Registro([Habilidade("Teste", "teste", (acao,))])
+
+
+def proibido():
+    return registro_falso(pytest.fail)
 
 
 PERFIL = Perfil("rapido")
@@ -126,7 +155,7 @@ def test_loop_executa_ferramenta_e_devolve_resultado():
         cliente,
         [{"role": "user", "content": "abre"}],
         PERFIL,
-        abrir=abrir,
+        registro=registro_falso(abrir),
         ao_receber_texto=pedacos.append,
     )
 
@@ -152,7 +181,7 @@ def test_loop_executa_ferramenta_e_devolve_resultado():
 def test_chamada_invalida_volta_como_erro(chamada):
     cliente = ClienteFalso(_pede(chamada), _diz("ok"))
 
-    llm.conversar(cliente, [], PERFIL, abrir=pytest.fail)
+    llm.conversar(cliente, [], PERFIL, registro=proibido())
 
     assert cliente.pedidos[1][-1]["content"].startswith("Erro")
 
@@ -160,7 +189,7 @@ def test_chamada_invalida_volta_como_erro(chamada):
 def test_loop_tem_limite_de_passos():
     cliente = ClienteFalso(_pede(_chamada('{"nome": "paint"}')))
 
-    texto = llm.conversar(cliente, [], PERFIL, abrir=lambda _: (True, "ok"))
+    texto = llm.conversar(cliente, [], PERFIL, registro=registro_falso(lambda _: (True, "ok")))
 
     assert len(cliente.pedidos) == llm.LIMITE_PASSOS
     assert "limite" in texto
@@ -170,7 +199,7 @@ def test_perfil_sem_ferramentas_nao_as_envia_nem_executa():
     cliente = ClienteFalso(_diz("oi") + _pede(_chamada('{"nome": "paint"}')))
 
     texto = llm.conversar(
-        cliente, [], Perfil("rapido", suporta_ferramentas=False), abrir=pytest.fail
+        cliente, [], Perfil("rapido", suporta_ferramentas=False), registro=proibido()
     )
 
     assert texto == "oi"
@@ -255,13 +284,11 @@ def test_modo_agente_sempre_chama_o_modelo(janela_falsa):
     assert enviados == [[{"role": "user", "content": "abrir calculadora"}]]
 
 
-def test_modo_comando_nunca_chama_o_modelo(janela_falsa, monkeypatch):
+def test_modo_comando_nunca_chama_o_modelo(janela_falsa):
     janela, enviar, enviados = janela_falsa
     janela.modo_comando.setChecked(True)
     abertos = []
-    monkeypatch.setattr(
-        modulo_janela, "abrir_app", lambda nome: (abertos.append(nome) or True, "Abri.")
-    )
+    janela.registro = registro_falso(lambda nome: (abertos.append(nome) or True, "Abri."))
 
     enviar("abrir calculadora")
     enviar("qual é a capital do Ceará?")
@@ -269,6 +296,66 @@ def test_modo_comando_nunca_chama_o_modelo(janela_falsa, monkeypatch):
     assert abertos == ["calculadora"]
     assert enviados == []
     assert [m["content"] for m in janela.historico.para_llm()] == ["abrir calculadora", "Abri."]
+
+
+def test_comando_que_falha_nao_vai_ao_modelo(janela_falsa):
+    janela, enviar, _ = janela_falsa
+    janela.modo_comando.setChecked(True)
+    janela.registro = registro_falso(lambda _: (False, "Não encontrei."))
+
+    enviar("abrir calculadora")
+
+    assert janela.historico.mensagens[-1]["content"] == "Não encontrei."
+    assert janela.historico.para_llm() == []
+
+
+def test_conteudo_externo_de_comando_nao_vai_ao_modelo(janela_falsa):
+    janela, enviar, _ = janela_falsa
+    janela.modo_comando.setChecked(True)
+
+    enviar("listar arquivos")
+
+    assert "vazia" in janela.historico.mensagens[-1]["content"]
+    assert janela.historico.para_llm() == []
+
+
+@pytest.mark.parametrize("autorizar", [True, False])
+def test_criar_arquivo_espera_a_confirmacao(janela_falsa, monkeypatch, pasta_orion, autorizar):
+    janela, enviar, _ = janela_falsa
+    janela.modo_comando.setChecked(True)
+    pedidos = []
+
+    class Dialogo:
+        def __init__(self, resumo, detalhe, parent):
+            pedidos.append((resumo, detalhe))
+
+        def exec(self):
+            return 1 if autorizar else 0
+
+        def deleteLater(self):
+            pass
+
+    monkeypatch.setattr(modulo_janela, "Confirmacao", Dialogo)
+
+    enviar("criar arquivo notas.txt com comprar café")
+
+    assert "Nível: Altera" in pedidos[0][0] and pedidos[0][1] == "comprar café"
+    assert (pasta_orion / "notas.txt").exists() is autorizar
+
+
+def test_fechar_com_confirmacao_pendente_nao_trava(janela_falsa, monkeypatch, pasta_orion):
+    janela, _, _ = janela_falsa
+    janela.modo_comando.setChecked(True)
+    # A janela nunca responde: o fechamento precisa destravar a thread sozinho.
+    monkeypatch.setattr(Janela, "_ao_pedir_confirmacao", lambda *_: None)
+    janela.entrada.setPlainText("criar arquivo notas.txt com x")
+    janela.enviar()
+    pedido = janela._pedido
+
+    janela.close()
+
+    assert pedido.isFinished()
+    assert not (pasta_orion / "notas.txt").exists()
 
 
 def test_edicao_e_exclusao_mudam_o_que_vai_ao_modelo(janela_falsa):

@@ -2,12 +2,15 @@
 
 import logging
 import re
+import threading
 import unicodedata
+from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QPropertyAnimation, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QPainter, QRadialGradient, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QDialog,
     QFrame,
     QGraphicsOpacityEffect,
     QHBoxLayout,
@@ -20,10 +23,10 @@ from PySide6.QtWidgets import (
 
 from app import config as configuracao
 from app import tema
-from app.abrir_app import APLICATIVOS, abrir_app, resolver_nome
 from app.cabeca import Cabeca
-from app.config import NOMES_DE_PERFIL, Perfil, eh_local
+from app.config import NOMES_DE_PERFIL, eh_local
 from app.configuracoes import Configuracoes
+from app.confirmacao import Confirmacao
 from app.historico import Historico
 from app.llm import conversar, criar_cliente, traduzir_erro
 from app.metricas import Monitor
@@ -36,10 +39,10 @@ from app.paineis import (
     painel_vazio,
 )
 from app.segredos import obter_chave
+from app.skills import Contexto, Registro
 
 log = logging.getLogger(__name__)
 
-PADRAO_COMANDO = re.compile(r"^\s*(?:abrir|abre|abra)\s+(.+)$", re.IGNORECASE)
 PADRAO_PERFIL = re.compile(
     r"^(?:usa|use|usar|troca|troque|muda|mude|volta|volte|ativa|ative)(?: para)?"
     r"(?: o| a)?(?: perfil)? (rapido|pesado)$"
@@ -48,14 +51,9 @@ LARGURA_LATERAL = 210
 ESTADOS = {
     "ocioso": ("● SISTEMA ONLINE", tema.OK, "Ocioso"),
     "pensando": ("● PENSANDO", tema.ACCENT, "Pensando"),
+    "confirmacao": ("● AGUARDANDO CONFIRMAÇÃO", tema.WARN, "Aguardando confirmação"),
     "erro": ("● ERRO", tema.DANGER, "Último pedido falhou"),
 }
-
-
-def comando_direto(texto: str) -> str | None:
-    """Reconhece 'abrir X' para um X permitido; funciona sem LLM."""
-    achado = PADRAO_COMANDO.match(texto)
-    return resolver_nome(achado.group(1)) if achado else None
 
 
 def comando_de_perfil(texto: str) -> str | None:
@@ -66,30 +64,44 @@ def comando_de_perfil(texto: str) -> str | None:
 
 
 class Pedido(QThread):
+    """Roda fora da thread da janela: rede, ferramentas e a espera pela confirmação."""
+
     respondeu = Signal(str)
     falhou = Signal(str)
     recebeu = Signal(str)
     usou_ferramenta = Signal(str)
+    pediu_confirmacao = Signal(str, str)
 
-    def __init__(self, historico: list[dict], perfil: Perfil, parent: QWidget) -> None:
+    def __init__(self, tarefa: Callable[["Pedido"], tuple[bool, str]], parent: QWidget) -> None:
         super().__init__(parent)
-        self._historico = historico
-        self._perfil = perfil
+        self._tarefa = tarefa
+        self._decidido = threading.Event()
+        self._autorizado = False
+        self.comando = False  # veio do modo COMANDO
+        self.enviar_resposta = True
 
     def run(self) -> None:
         try:
-            resposta = conversar(
-                criar_cliente(self._perfil),
-                self._historico,
-                perfil=self._perfil,
-                ao_usar_ferramenta=lambda nome, _: self.usou_ferramenta.emit(nome),
-                ao_receber_texto=self.recebeu.emit,
-                cancelado=self.isInterruptionRequested,
-            )
+            ok, resposta = self._tarefa(self)
         except Exception as erro:  # toda falha vira mensagem na conversa
             self.falhou.emit(traduzir_erro(erro))
         else:
-            self.respondeu.emit(resposta)
+            (self.respondeu if ok else self.falhou).emit(resposta)
+
+    def confirmar(self, resumo: str, detalhe: str) -> bool:
+        """Chamado nesta thread; espera a resposta da janela."""
+        self._decidido.clear()
+        self._autorizado = False
+        self.pediu_confirmacao.emit(resumo, detalhe)
+        # Espera curta e repetida: fechar a janela precisa destravar a thread.
+        while not self._decidido.wait(0.1):
+            if self.isInterruptionRequested():
+                return False
+        return self._autorizado and not self.isInterruptionRequested()
+
+    def responder(self, autorizado: bool) -> None:
+        self._autorizado = autorizado
+        self._decidido.set()
 
 
 class Entrada(QTextEdit):
@@ -112,6 +124,9 @@ class Janela(QWidget):
         self.setMinimumSize(1000, 640)
         self.setStyleSheet(tema.folha_de_estilo())
         self._pedido: Pedido | None = None
+        self._confirmacao: Confirmacao | None = None
+        self.registro = Registro()
+        self.contexto = Contexto()
         self._parcial = ""
         self.config = configuracao.carregar()
 
@@ -210,7 +225,8 @@ class Janela(QWidget):
 
     def _criar_colunas(self) -> QHBoxLayout:
         agentes = PainelVidro("Agentes")
-        agentes.adicionar_texto("abrir_app")
+        nomes = agentes.adicionar_texto(" · ".join(h.nome for h in self.registro.habilidades))
+        nomes.setToolTip("\n".join(self.registro.acoes))
         self.estado_agente = agentes.adicionar_texto("")
 
         esquerda = QVBoxLayout()
@@ -292,21 +308,44 @@ class Janela(QWidget):
             self._concluir(f"Perfil {NOMES_DE_PERFIL[perfil]} ativado.", "ocioso", False)
             return
 
+        self.contexto.permitir_urls_do_texto(texto)
         if self.modo_comando.isChecked():
             self._executar_comando(texto)
-            return
+        else:
+            self._perguntar_ao_modelo()
 
+    def _perguntar_ao_modelo(self) -> None:
+        historico, perfil = self.historico.para_llm(), self.config.perfil_ativo
+
+        def tarefa(pedido: Pedido) -> tuple[bool, str]:
+            resposta = conversar(
+                criar_cliente(perfil),
+                historico,
+                perfil=perfil,
+                registro=self.registro,
+                contexto=self.contexto,
+                confirmar=pedido.confirmar,
+                ao_usar_ferramenta=lambda nome, _: pedido.usou_ferramenta.emit(nome),
+                ao_receber_texto=pedido.recebeu.emit,
+                cancelado=pedido.isInterruptionRequested,
+            )
+            return True, resposta
+
+        self._iniciar(Pedido(tarefa, self))
+
+    def _iniciar(self, pedido: Pedido) -> None:
         self._definir_estado("pensando")
         self._parcial = ""
-        self._pedido = Pedido(self.historico.para_llm(), self.config.perfil_ativo, self)
+        self._pedido = pedido
         self._ocupar(True)
-        self._pedido.recebeu.connect(self._ao_receber)
-        self._pedido.usou_ferramenta.connect(self._ao_usar_ferramenta)
+        pedido.recebeu.connect(self._ao_receber)
+        pedido.usou_ferramenta.connect(self._ao_usar_ferramenta)
+        pedido.pediu_confirmacao.connect(self._ao_pedir_confirmacao)
         # Métodos (e não lambdas) garantem a execução na thread da janela.
-        self._pedido.respondeu.connect(self._ao_responder)
-        self._pedido.falhou.connect(self._ao_falhar)
-        self._pedido.finished.connect(self._liberar)
-        self._pedido.start()
+        pedido.respondeu.connect(self._ao_responder)
+        pedido.falhou.connect(self._ao_falhar)
+        pedido.finished.connect(self._liberar)
+        pedido.start()
 
     def mudar_perfil(self, nome: str) -> None:
         if self._pedido is not None:
@@ -326,19 +365,26 @@ class Janela(QWidget):
             self.entrada.setFocus()
 
     def _executar_comando(self, texto: str) -> None:
-        app = comando_direto(texto)
-        # Comandos sem resposta útil ao modelo não viram turnos soltos no contexto.
-        if app is None:
+        comando = self.registro.interpretar(texto)
+        if comando is None:
+            # Comandos sem resposta útil ao modelo não viram turnos soltos no contexto.
             self.historico.mensagens[-1]["enviar"] = False
-            disponiveis = ", ".join(APLICATIVOS)
-            self._concluir(
-                f"No modo COMANDO eu entendo 'abrir <programa>': {disponiveis}.", "ocioso", False
-            )
+            exemplos = "; ".join(self.registro.exemplos())
+            self._concluir(f"No modo COMANDO eu entendo: {exemplos}.", "ocioso", False)
             return
-        ok, mensagem = abrir_app(app)
-        self.historico.mensagens[-1]["enviar"] = ok
-        self.cabeca.mostrar_ferramenta("abrir_app")
-        self._concluir(mensagem, "ocioso" if ok else "erro", ok)
+        nome, argumentos = comando
+
+        def tarefa(pedido: Pedido) -> tuple[bool, str]:
+            pedido.usou_ferramenta.emit(nome)
+            return self.registro.executar(nome, argumentos, self.contexto, pedido.confirmar)
+
+        pedido = Pedido(tarefa, self)
+        pedido.comando = True
+        # Conteúdo de arquivos e da web obtido por comando não entra no contexto do modelo.
+        if self.registro.acoes[nome].externo:
+            pedido.enviar_resposta = False
+            self.historico.mensagens[-1]["enviar"] = False
+        self._iniciar(pedido)
 
     @Slot(str)
     def _ao_receber(self, pedaco: str) -> None:
@@ -351,14 +397,32 @@ class Janela(QWidget):
         self.cabeca.mostrar_ferramenta(nome)
         self.estado_agente.setText(f"Executando {nome}")
 
+    @Slot(str, str)
+    def _ao_pedir_confirmacao(self, resumo: str, detalhe: str) -> None:
+        pedido = self._pedido
+        if pedido is None or pedido.isInterruptionRequested():
+            return
+        self._definir_estado("confirmacao")
+        self._confirmacao = Confirmacao(resumo, detalhe, self)
+        autorizado = self._confirmacao.exec() == QDialog.DialogCode.Accepted
+        self._confirmacao.deleteLater()
+        self._confirmacao = None
+        self._definir_estado("pensando")
+        pedido.responder(autorizado)
+
     @Slot(str)
     def _ao_responder(self, resposta: str) -> None:
-        self._concluir(resposta, "ocioso")
+        self._concluir(resposta, "ocioso", self._pedido.enviar_resposta)
 
     @Slot(str)
     def _ao_falhar(self, mensagem: str) -> None:
         if self._parcial:
             self.historico.adicionar("assistant", self._parcial, enviar=False)
+        if self._pedido is not None and self._pedido.comando:  # o pedido recusado sai do contexto
+            for turno in reversed(self.historico.mensagens):
+                if turno["role"] == "user":
+                    turno["enviar"] = False
+                    break
         self._concluir(mensagem, "erro", False)
 
     def _concluir(self, resposta: str, estado: str, enviar: bool = True) -> None:
@@ -412,6 +476,8 @@ class Janela(QWidget):
         if self._pedido is not None:
             self.hide()
             self._pedido.requestInterruption()
+            if self._confirmacao is not None:
+                self._confirmacao.reject()
             self._pedido.wait()  # limitado pelo timeout do cliente HTTP
         self.relogio_de_metricas.stop()
         if self.monitor is not None:
