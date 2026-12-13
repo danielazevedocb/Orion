@@ -259,6 +259,7 @@ Janela mínima de 1280 × 720, três colunas e uma barra inferior. Na v1 a colun
 ### Barra de chat
 - Altura 48 px, raio 12 px, mesmo estilo do painel.
 - Ícone de seta à esquerda, placeholder "Escreva sua mensagem para o ORION…", botão **ENVIAR** à direita.
+- Antes da primeira mensagem, o placeholder sugere um comando por habilidade ("Escreva sua mensagem ou experimente: abrir calculadora"), trocando a cada 4 s; com animações reduzidas, fica fixo no primeiro.
 - Foco: borda `accent` com brilho. Enter envia; Shift+Enter quebra linha.
 - O histórico abre em um painel deslizante sobre o palco, sem cobrir a cabeça.
 

@@ -81,6 +81,8 @@ PADRAO_PERFIL = re.compile(
 )
 LARGURA_LATERAL = 210
 LIMITE_DO_DETALHE = 4000
+CONVITE = "Escreva sua mensagem para o ORION…"
+TROCA_DE_EXEMPLO_MS = 4000
 ESTADOS = {
     "ocioso": ("● SISTEMA ONLINE", tema.OK, "Ocioso"),
     "pensando": ("● PENSANDO", tema.ACCENT, "Pensando"),
@@ -225,6 +227,15 @@ class Janela(QWidget):
         self.painel_gpu.setVisible(not self.config.ocultar_gpu)
         self.painel_gpu.ocultar.connect(self.ocultar_painel_da_gpu)
         self.notificacoes.acionada.connect(self._acionar_notificacao)
+
+        # Um exemplo por habilidade, os mesmos da saudação do primeiro uso.
+        self._exemplos = [h.acoes[0].exemplo for h in self.registro.habilidades]
+        self._exemplos = [exemplo for exemplo in self._exemplos if exemplo]
+        self._exemplo = 0
+        self.relogio_de_exemplos = QTimer(self)
+        self.relogio_de_exemplos.timeout.connect(self._trocar_exemplo)
+        self.relogio_de_exemplos.start(TROCA_DE_EXEMPLO_MS)
+        self._mostrar_exemplo()
 
         self.aplicar_animacoes()
         self._definir_estado("ocioso")
@@ -378,7 +389,7 @@ class Janela(QWidget):
         self.entrada.setTabChangesFocus(True)
         self.entrada.setFixedHeight(48)
         self.entrada.setAccessibleName("Mensagem para o Orion")
-        self.entrada.setPlaceholderText("Escreva sua mensagem para o ORION…")
+        self.entrada.setPlaceholderText(CONVITE)
         self.entrada.enviar.connect(self.enviar)
         self.botao = QPushButton("ENVIAR")
         self.botao.setFixedHeight(48)
@@ -394,6 +405,20 @@ class Janela(QWidget):
         barra.addWidget(self.selo)
         barra.addWidget(self.botao)
         return barra
+
+    def _trocar_exemplo(self) -> None:
+        if not self.cabeca.reduzir_movimento:
+            self._exemplo += 1
+        self._mostrar_exemplo()
+
+    def _mostrar_exemplo(self) -> None:
+        """Sugere comandos só até o usuário mandar a primeira mensagem."""
+        conversando = any(m["role"] == "user" for m in self.historico.mensagens)
+        if conversando or not self._exemplos:
+            self.entrada.setPlaceholderText(CONVITE)
+            return
+        exemplo = self._exemplos[self._exemplo % len(self._exemplos)]
+        self.entrada.setPlaceholderText(f"Escreva sua mensagem ou experimente: {exemplo}")
 
     def _definir_estado(self, estado: str) -> None:
         self._estado = estado
@@ -534,6 +559,7 @@ class Janela(QWidget):
             return
         self.entrada.clear()
         self.historico.adicionar("user", texto)
+        self._mostrar_exemplo()
 
         if perfil := comando_de_perfil(texto):
             self.historico.mensagens[-1]["enviar"] = False
