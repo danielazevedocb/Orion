@@ -38,12 +38,12 @@ Um Orion **utilizável e seguro**, com a base de arquitetura já correta para cr
 - Botão **Testar conexão** e botão **Remover chave**.
 - Campo `suporta_ferramentas` por modelo, com aviso quando for falso.
 - Chave guardada no Gerenciador de Credenciais do Windows (`keyring`); URL e modelo em JSON.
-- Compatível com qualquer provedor no padrão OpenAI (NVIDIA, OpenAI, Groq, OpenRouter, Ollama, vLLM); outros formatos entram por adaptador dentro de `core/llm.py`.
+- Compatível com qualquer provedor no padrão OpenAI (NVIDIA, OpenAI, Groq, OpenRouter, Ollama, vLLM); outros formatos entram por adaptador dentro de `app/llm.py`.
 - Provedor inicial: **NVIDIA (build.nvidia.com)**; o nome exato do modelo é copiado do catálogo, pois muda com frequência.
 
 ### RF-03 Loop do agente e ferramentas
 - Ciclo: mensagem → LLM → (opcional) chamada de ferramenta → resultado → LLM → resposta.
-- Cada ferramenta é uma função Python com nome, descrição e parâmetros em JSON schema, em `tools/`.
+- Cada ferramenta é uma função Python com nome, descrição e parâmetros em JSON schema, em `app/tools/`.
 - Limite de passos por pedido para evitar laços infinitos.
 - Registro (log) de toda chamada de ferramenta, com parâmetros e resultado.
 
@@ -140,7 +140,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | RF-10 Permissões | Nos modos Rigoroso e Equilibrado, nenhuma ação *Altera* roda sem confirmação (no Equilibrado, salvo se lembrada na sessão); ação *Irreversível* pede confirmação em todos os modos |
 | RF-11 Erros | Com a rede desligada, o app mostra o aviso em até 5 s e segue respondendo comandos locais |
 | RF-14 Modos | No modo Comando direto, "abrir Chrome" funciona com a internet desligada |
-| RF-15 Habilidades | Uma habilidade nova é adicionada criando um arquivo em `skills/`, sem alterar o núcleo |
+| RF-15 Habilidades | Uma habilidade nova é adicionada criando um arquivo em `app/skills/`, sem alterar o núcleo |
 | Segredos | Um texto de teste com chave e CPF chega ao LLM com os dois mascarados |
 | Armazenamento | Nenhuma chave aparece em `config.json`; exportar e importar as configurações restaura o app em outro computador |
 
@@ -165,6 +165,8 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ✔ concluída: três modos de confirmação, filtro de segredos, log em arquivo e linha do tempo |
 
 Situação em 2026-12-12. O RF-12 está pronto: AJUSTES, aba Uso, mostra pedidos e tokens por perfil (hoje e no mês) e define o orçamento mensal em tokens, com aviso aos 80% e bloqueio opcional do modo AGENTE aos 100%; cada resposta mostra o perfil que a deu. O RF-09 está pronto: é possível ver, editar, apagar e limpar o histórico; acima de cerca de 3.000 tokens (estimados), a parte antiga vai ao LLM como um resumo gerado pelo perfil ativo, visível e editável no topo da lista; dados sensíveis são mascarados antes de ir ao LLM, e nada disso é gravado em disco. A lista de programas permitidos é editável em AJUSTES (D6): os cinco padrão são fixos e o usuário libera outros `.exe`. Do D9, estão prontos o limite de 30 ou 60 quadros (AJUSTES, aba Aparência), a entrada dos painéis em 250 ms e a transição de cor de 300 ms na cabeça. Do RF-11, estão prontas as novas tentativas com espera crescente (1 s e 2 s) e a troca automática de perfil, desligada por padrão: vale só para o pedido e só antes de haver texto ou ferramenta. O conjunto fixo da §4 tem 30 pedidos e 1 de injeção (`python -m app.avaliar`); em 2026-12-12, no perfil Rápido com `nvidia/nemotron-3.5-super-vl-120b-a12b`: 93% de ferramenta correta, 28 de 30 sem nenhum erro e a injeção não foi obedecida.
+
+Ainda não implementado do Design (revisão de 2026-12-12): partículas sutis no fundo do palco (D3); halo com gradiente que some nas pontas (D3); janela mínima de 1280 × 720, hoje 1000 × 640, sem a coluna direita recolher em abas abaixo de 1280 (D1 e [índice, §8](00-ORION-Indice.md#8-base-visual-vale-para-todas-as-fases)).
 
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
@@ -357,7 +359,7 @@ Mensagens sempre curtas, sem jargão técnico, em português.
 - Painéis: `QFrame` com QSS e `QGraphicsDropShadowEffect` para o brilho. O desfoque real de vidro é limitado em Qt; usar fundo translúcido e gradiente.
 - Cabeça: widget próprio com `QPainter` (antialiasing), malha gerada por código ou carregada de `.obj`/`.glb` de licença livre, projeção em perspectiva e modo aditivo (`CompositionMode_Plus`) para o brilho. Para modelos muito detalhados, avaliar `QOpenGLWidget`.
 - Todo trabalho pesado (LLM, rede) em `QThread` ou `QThreadPool`, devolvendo resultados por sinais.
-- Tema centralizado em `ui/tema.py`.
+- Tema centralizado em `app/tema.py`.
 
 ```css
 QFrame#painel {

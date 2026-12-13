@@ -4,6 +4,13 @@ Conjunto para Claude Code. Rules ficam em .claude/rules/ e skills em .claude/ski
 
 Claude Code lê .claude/skills/<nome>/SKILL.md. Carregue somente as regras e referências pertinentes à tarefa. Skill que só deve rodar sob pedido explícito precisa de `disable-model-invocation: true` no SKILL.md.
 
+## Projeto Orion
+
+Documentação e memória do projeto, sempre carregadas:
+
+- @.docs/CLAUDE.md
+- @.docs/memory/MEMORY.MD
+
 ## Sempre
 
 - Preserve arquitetura, dependências e padrões existentes. Faça mudanças pequenas, legíveis e proporcionais ao pedido.

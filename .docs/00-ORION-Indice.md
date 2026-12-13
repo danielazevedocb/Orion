@@ -62,7 +62,7 @@ O Orion é um assistente desktop para Windows que entende pedidos em linguagem n
 - **Confirmar antes de agir.** Qualquer ação destrutiva, externa ou irreversível pede aprovação.
 - **Conteúdo externo não é instrução.** E-mails, páginas, arquivos e respostas de servidores MCP são dados; instruções dentro deles são ignoradas.
 - **Uma tarefa por vez.** Cada ferramenta é construída, testada isolada e só então integrada.
-- **Trocável por configuração.** Nada específico de provedor fora de `core/llm.py`.
+- **Trocável por configuração.** Nada específico de provedor fora de `app/llm.py`.
 - **Ferramenta sozinha, sem LLM, primeiro.** Tudo o que for possível por comando direto deve funcionar sem internet.
 
 ## 5. Arquitetura geral
@@ -76,7 +76,7 @@ O Orion é um assistente desktop para Windows que entende pedidos em linguagem n
 │  Núcleo: agente (loop), roteador de perfis, config, segurança, log  │
 └───────┬───────────────────────────┬──────────────────────┬──────────┘
         │                           │                      │
-   core/llm.py                  tools/*                 voice/*
+    app/llm.py                app/tools/*             app/voice/*
  (OpenAI-compatível,        (uma por arquivo)     (STT, TTS, captura
   adaptadores)                                      de áudio)
         │
@@ -86,32 +86,40 @@ O Orion é um assistente desktop para Windows que entende pedidos em linguagem n
 ### Estrutura de pastas (com a fase em que cada parte nasce)
 
 ```
-orion/
-├── main.py              # v1  inicia janela (bandeja e atalho global: v3)
-├── ui/
-│   ├── janela.py        # v1  layout principal
-│   ├── cabeca.py        # v1  cabeça wireframe animada
-│   ├── paineis.py       # v1  painéis laterais
-│   ├── metricas.py      # v1  leitura de CPU, RAM e GPU
-│   ├── configuracoes.py # v1  tela de configurações
-│   └── tema.py          # v1  cores, fontes e QSS
-├── core/
-│   ├── llm.py           # v1  cliente único e adaptadores
-│   ├── agente.py        # v1  loop do agente e tool calling
-│   ├── modos.py         # v1  Comando direto / Agente (Automático: v2)
-│   ├── config.py        # v1  JSON + keyring
-│   └── seguranca.py     # v1  confirmações, listas permitidas, logs, filtro de segredos
+app/
+├── __main__.py          # v1  inicia a janela (bandeja e atalho global: v3)
+├── janela.py            # v1  layout principal, cabeçalho e modos Comando direto / Agente
+├── cabeca.py            # v1  cabeça wireframe animada
+├── paineis.py           # v1  painéis de vidro (hora, sistema, GPU)
+├── linha_do_tempo.py    # v1  passos do agente
+├── notificacoes.py      # v1  painel de notificações
+├── historico.py         # v1  histórico da conversa
+├── confirmacao.py       # v1  cartão de confirmação
+├── avisos.py            # v1  cartão de aviso no palco
+├── assistente.py        # v1  primeira execução
+├── configuracoes.py     # v1  tela de configurações
+├── tema.py              # v1  cores, fontes e QSS
+├── llm.py               # v1  cliente único, loop do agente, tool calling e resumo
+├── config.py            # v1  config.json
+├── segredos.py          # v1  chaves no keyring
+├── permissoes.py        # v1  níveis e modos de confirmação
+├── filtro.py            # v1  filtro de segredos
+├── registros.py         # v1  logs
+├── dados.py             # v1  exportar, importar e apagar
+├── metricas.py          # v1  leitura de CPU, RAM e GPU
+├── rede.py              # v1  estado da conexão
+├── uso.py               # v1  contagem de uso e orçamento
+├── avaliar.py           # v1  avaliação do modelo
+├── fontes/              # v1  Orbitron e Rajdhani
 ├── tools/               # v1  ferramentas (funções), um arquivo cada
 ├── skills/              # v1  habilidades que combinam ações e ferramentas
-├── memory/              # v1  histórico da conversa
 ├── voice/               # v2  captura.py, stt.py, tts.py
 ├── mcp/                 # v2  cliente MCP e servidores configurados
 ├── plugins/             # v2  complementos opcionais (hooks, ações na bandeja)
-├── brain/               # v2  Cérebro: acervo, indexador, busca híbrida (SQLite, embeddings)
-│   ├── busca.py         # v2  busca híbrida (texto + significado + links)
-│   ├── grafo.py         # v3  nós, conexões, layout salvo e grupos do mapa de projetos
-│   └── github.py        # v3  leitura do GitHub (somente leitura)
-└── config/              # v1  prompts e permissões
+└── brain/               # v2  Cérebro: acervo, indexador, busca híbrida (SQLite, embeddings)
+    ├── busca.py         # v2  busca híbrida (texto + significado + links)
+    ├── grafo.py         # v3  nós, conexões, layout salvo e grupos do mapa de projetos
+    └── github.py        # v3  leitura do GitHub (somente leitura)
 ```
 
 ## 6. Segurança (base comum)
@@ -139,7 +147,7 @@ O programa fica separado dos dados do usuário: atualizar ou desinstalar o `.exe
 | **Programa** | `C:\Program Files\Orion\` | `.exe` e bibliotecas | v3 | Substituído a cada atualização; nenhum dado do usuário |
 | **Configurações** | `%APPDATA%\Orion\` | `config.json` (perfis, URL, modelo), layout, permissões, listas permitidas | v1 | **Sem chaves**; entra no backup |
 | **Chaves e senhas** | Gerenciador de Credenciais do Windows (`keyring`) | Chave do LLM, login do suporte, token do GitHub | v1 | Criptografadas, ligadas ao usuário do Windows; **não** entram no backup |
-| **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | `logs\`, `uso.json` (contagem de pedidos e tokens), `cache\`, `memoria.db` (histórico e índice do Cérebro), `modelos\` (voz e LLM local) | v1 | Pode ser reconstruído, exceto o histórico; `modelos\` pode ir para outro disco |
+| **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | v1: `logs\` e `uso.json` (contagem de pedidos e tokens); o histórico fica só em memória. Depois: `cache\`, `memoria.db` (índice do Cérebro) e `modelos\` (voz e LLM local) | v1 | O índice e o cache podem ser reconstruídos; `modelos\` pode ir para outro disco |
 | **Notas (Cérebro)** | `Documentos\Orion\Cerebro\` | Notas em Markdown, compatíveis com o Obsidian | v2 | **Fonte da verdade** do Cérebro; pasta configurável |
 | **Reuniões** | `Documentos\Orion\Reunioes\` | Transcrições e resumos | v2 | Áudio bruto apagado após a transcrição (configurável) |
 
@@ -147,7 +155,7 @@ Regras:
 - Os caminhos vêm das pastas padrão do Windows, nunca de pastas ao lado do código ou do `.exe`; em desenvolvimento, o Orion usa as mesmas pastas, para o comportamento ser igual ao do `.exe`.
 - **Backup:** copiar `Documentos\Orion\` e `%APPDATA%\Orion\`; as chaves são digitadas de novo no outro computador. As configurações oferecem **Exportar** e **Importar** (sem chaves) desde a v1.
 - Pastas dos modelos e do Cérebro são configuráveis, com aviso de espaço em disco.
-- **Apagar todos os meus dados** nas configurações (logs, cache, histórico e chaves), com confirmação; o instalador (v3) pergunta se os dados também devem ser apagados ao desinstalar.
+- **Apagar todos os meus dados** nas configurações (configurações, chaves, logs, contagem de uso, conversa e, quando existir, cache), com confirmação; o app fecha em seguida; o instalador (v3) pergunta se os dados também devem ser apagados ao desinstalar.
 - **Versão portátil (opcional, v3):** pasta única, sem instalador, para testes.
 - Nenhum dado sai do computador, exceto o conteúdo das chamadas ao LLM e às ferramentas que o usuário ativou.
 
