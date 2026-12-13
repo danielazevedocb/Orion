@@ -106,6 +106,14 @@ Vistas na página do assistente comercial [Kobi](https://kobiia.com.br/) em 2026
 - **"Como está meu PC?":** responder no chat com CPU, RAM e GPU, que os painéis já medem.
 - **Desfazer:** ações que movem ou organizam arquivos pedem confirmação e podem ser desfeitas.
 
+Vistas nos READMEs de projetos abertos em 2026-12-13, também só como ideia:
+
+- **Ler a tela:** "que erro é esse?" captura a tela e envia ao modelo, só quando pedido e com confirmação, porque a imagem pode ter segredos que o filtro de texto não mascara ([sosoj92](https://github.com/sosoj92/jarvis-assistant-vocal), [isair](https://github.com/isair/jarvis)).
+- **Pausar a escuta:** um botão que desliga o microfone em reuniões, mantendo o chat (com a voz, v2; isair).
+- **Ditado em outros programas:** segurar um atalho, falar e colar o texto transcrito (com a voz, v2; isair).
+- **Diagnóstico:** um teste em AJUSTES que confere chave, conexão, modelo, pastas e microfone ([OpenJarvis](https://github.com/open-jarvis/OpenJarvis)).
+- **Refazer resposta:** editar uma mensagem enviada e pedir de novo a partir dela (isair).
+
 Fora por ora, por custo alto e pouco ganho: acessórios do personagem, acesso pelo celular por QR Code e widgets na área de trabalho.
 
 <a id="seguranca-v3"></a>
