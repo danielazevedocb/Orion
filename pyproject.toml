@@ -8,6 +8,7 @@ dependencies = [
     "openai==3.68.0",
     "python-dotenv==1.2.4",
     "keyring==25.7.0",
+    "pywin32-ctypes==0.2.3",
     "psutil==7.2.2",
     "nvidia-ml-py==13.620.70",
     "ddgs==9.16.1",

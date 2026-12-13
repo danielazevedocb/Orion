@@ -38,6 +38,14 @@ def apagar_antigos(dias: int) -> None:
             log.warning("não foi possível apagar o log antigo %s", arquivo.name)
 
 
+def encerrar() -> None:
+    """Fecha os arquivos de log: no Windows, um arquivo aberto não pode ser apagado."""
+    raiz = logging.getLogger()
+    for destino in [d for d in raiz.handlers if isinstance(d, logging.FileHandler)]:
+        raiz.removeHandler(destino)
+        destino.close()
+
+
 def configurar(dias: int) -> None:
     """Chamado só pelo ponto de entrada: importar o app não grava nada em disco."""
     formato = FormatoSemSegredos(FORMATO)

@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from keyring.errors import KeyringError
-from PySide6.QtCore import QThread, Signal, Slot
+from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import config as configuracao
-from app import registros, segredos
+from app import dados, registros, segredos
 from app.config import (
     ESCALAS,
     NOMES_DE_PERFIL,
@@ -43,6 +43,22 @@ from app.permissoes import MODOS, Modo
 from app.tools import abrir_app, arquivos
 
 log = logging.getLogger(__name__)
+
+
+FILTRO_DE_ARQUIVO = "Configurações do Orion (*.json)"
+
+
+def _confirmar(pai: QWidget, titulo: str, pergunta: str, detalhe: str, acao: str) -> bool:
+    """Cancelar é o padrão, e o texto nunca é interpretado como HTML."""
+    caixa = QMessageBox(pai)
+    caixa.setWindowTitle(titulo)
+    caixa.setTextFormat(Qt.TextFormat.PlainText)
+    caixa.setText(pergunta)
+    caixa.setInformativeText(detalhe)
+    confirmar = caixa.addButton(acao, QMessageBox.ButtonRole.DestructiveRole)
+    caixa.setDefaultButton(caixa.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole))
+    caixa.exec()
+    return caixa.clickedButton() is confirmar
 
 
 class TesteDeConexao(QThread):
@@ -308,6 +324,39 @@ class AbaAparencia(QWidget):
         layout.addStretch()
 
 
+class AbaDados(QWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        copia = QGroupBox("Exportar e importar")
+        coluna = QVBoxLayout(copia)
+        coluna.addWidget(
+            _apoio(
+                "Leva para um arquivo o que está salvo: perfis, confirmação, pastas e aparência. "
+                "As chaves não vão junto."
+            )
+        )
+        self.botao_exportar = QPushButton("EXPORTAR…")
+        self.botao_importar = QPushButton("IMPORTAR…")
+        botoes = QHBoxLayout()
+        for botao in (self.botao_exportar, self.botao_importar):
+            botao.setAutoDefault(False)
+            botoes.addWidget(botao)
+        botoes.addStretch()
+        coluna.addLayout(botoes)
+
+        tudo = QGroupBox("Meus dados")
+        caixa = QVBoxLayout(tudo)
+        caixa.addWidget(_apoio("Apaga configurações, chaves, logs e a conversa deste computador."))
+        self.botao_apagar = QPushButton("APAGAR TODOS OS MEUS DADOS…")
+        self.botao_apagar.setAutoDefault(False)
+        caixa.addWidget(self.botao_apagar, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(copia)
+        layout.addWidget(tudo)
+        layout.addStretch()
+
+
 class Configuracoes(QDialog):
     def __init__(self, config: Config, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -327,6 +376,13 @@ class Configuracoes(QDialog):
         abas.addTab(self.seguranca, "Segurança")
         self.aparencia = AbaAparencia(config)
         abas.addTab(self.aparencia, "Aparência")
+        self.dados = AbaDados()
+        self.dados.botao_exportar.clicked.connect(self._escolher_destino)
+        self.dados.botao_importar.clicked.connect(self._escolher_arquivo)
+        self.dados.botao_apagar.clicked.connect(self._pedir_exclusao)
+        abas.addTab(self.dados, "Dados")
+        self.importou = False
+        self.apagou = False
 
         self.estado = QLabel()
         self.estado.setObjectName("apoio")
@@ -369,18 +425,84 @@ class Configuracoes(QDialog):
             log.warning("falha ao salvar as configurações", exc_info=True)
             self.estado.setText("✖ Não consegui salvar. Veja os detalhes no terminal.")
             return False
-        self.config.perfis = novo.perfis
-        self.config.modo_confirmacao = novo.modo_confirmacao
-        self.config.retencao_dias = novo.retencao_dias
-        self.config.reduzir_animacoes = novo.reduzir_animacoes
-        self.config.escala = novo.escala
-        self.config.ocultar_gpu = novo.ocultar_gpu
-        self.config.pastas_extras = novo.pastas_extras
+        configuracao.aplicar(self.config, novo)
         for campos in self.campos.values():
             campos.chave.clear()
             campos.atualizar_origem()
         self.estado.setText("✔ Salvo.")
         return True
+
+    def _escolher_destino(self) -> None:
+        sugestao = str(Path.home() / "orion-configuracoes.json")
+        destino, _ = QFileDialog.getSaveFileName(
+            self, "Exportar configurações", sugestao, FILTRO_DE_ARQUIVO
+        )
+        if destino:
+            self.exportar(Path(destino))
+
+    def exportar(self, destino: Path) -> None:
+        try:
+            dados.exportar(self.config, destino)
+        except dados.ErroDeDados as erro:
+            self.estado.setText(f"✖ {erro}")
+        else:
+            self.estado.setText("✔ Exportado, sem as chaves.")
+
+    def _escolher_arquivo(self) -> None:
+        origem, _ = QFileDialog.getOpenFileName(
+            self, "Importar configurações", str(Path.home()), FILTRO_DE_ARQUIVO
+        )
+        if origem:
+            self.importar(Path(origem))
+
+    def importar(self, origem: Path) -> None:
+        try:
+            novo, recusadas = dados.ler_exportacao(origem)
+        except dados.ErroDeDados as erro:
+            self.estado.setText(f"✖ {erro}")
+            return
+        if not self._confirmar_importacao(novo, recusadas):
+            return
+        try:
+            configuracao.salvar(novo)
+        except OSError:
+            log.warning("falha ao salvar as configurações importadas", exc_info=True)
+            self.estado.setText("✖ Não consegui salvar. Nada foi alterado.")
+            return
+        configuracao.aplicar(self.config, novo)
+        self.importou = True
+        self.accept()  # os campos abertos ainda mostram o que valia antes
+
+    def _confirmar_importacao(self, novo: Config, recusadas: list[str]) -> bool:
+        return _confirmar(
+            self,
+            "Importar configurações",
+            "Substituir as configurações atuais pelas do arquivo? Importe só arquivos seus.",
+            dados.resumir(novo, recusadas),
+            "Substituir",
+        )
+
+    def _pedir_exclusao(self) -> None:
+        if _confirmar(
+            self,
+            "Apagar todos os meus dados",
+            "Apagar todos os meus dados e fechar o Orion? Não dá para desfazer.",
+            "Serão apagados: configurações, chaves salvas, logs e a conversa.\n"
+            f"Continuam no computador: os arquivos em {arquivos.raiz()} e nas outras pastas, "
+            "arquivos que você exportou e o arquivo .env, se existir.",
+            "Apagar tudo",
+        ):
+            self.apagar_tudo()
+
+    def apagar_tudo(self) -> None:
+        falhas = dados.apagar_tudo(self.config)
+        if falhas:
+            texto = f"Não consegui apagar: {', '.join(falhas)}. O resto foi apagado."
+        else:
+            texto = "Dados apagados."
+        QMessageBox.information(self, "Apagar todos os meus dados", f"{texto} O Orion vai fechar.")
+        self.apagou = True
+        self.accept()
 
     def done(self, resultado: int) -> None:
         for campos in self.campos.values():

@@ -8,7 +8,7 @@ Assistente desktop para um único usuário: painel escuro em estilo HUD, com a c
 
 PySide6 6.12.1 (widgets, QSS e `QPainter`). Fontes embutidas em `app/fontes/` (licença OFL): Orbitron no logotipo; Rajdhani em títulos, valores e botões; Segoe UI no texto e no chat.
 
-Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`), cartão de confirmação (`app/confirmacao.py`) cartão de aviso no palco (`app/avisos.py`) linha do tempo (`app/linha_do_tempo.py`) painel de notificações (`app/notificacoes.py`) e janela de configurações (`app/configuracoes.py`, abas LLM, Segurança e Aparência). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
+Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`), cartão de confirmação (`app/confirmacao.py`) cartão de aviso no palco (`app/avisos.py`) linha do tempo (`app/linha_do_tempo.py`) painel de notificações (`app/notificacoes.py`) e janela de configurações (`app/configuracoes.py`, abas LLM, Segurança, Aparência e Dados). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
 
 ## Tokens e componentes
 
@@ -39,5 +39,4 @@ Português, tratamento por "você", mensagens curtas e sem jargão.
 
 ## Pendências
 
-- Exportar, importar e apagar dados nas configurações.
 - Recolher a coluna direita em abas abaixo de 1280 px; hoje a janela tem mínimo de 1000 × 640.

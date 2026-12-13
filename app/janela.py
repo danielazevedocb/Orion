@@ -590,11 +590,25 @@ class Janela(QWidget):
             dialogo = Configuracoes(self.config, self)
             dialogo.exec()
             dialogo.deleteLater()
+            if dialogo.apagou:
+                self.close()  # nada do que está em memória pode voltar para o disco
+                return
+            if dialogo.importou:
+                self._ao_importar()
             self.contexto.modo = self.config.modo_confirmacao
             self.aplicar_animacoes()
             self.painel_gpu.setVisible(not self.config.ocultar_gpu)
             self._ao_mudar_rede()
             self.entrada.setFocus()
+
+    def _ao_importar(self) -> None:
+        self.botoes_de_perfil[self.config.ativo].setChecked(True)
+        self.contexto.lembradas.clear()  # o modo de confirmação pode ter mudado
+        self.cartao_de_permissao.hide()
+        self._esconder_limite()
+        self.notificacoes.adicionar(
+            "ok", "Configurações importadas. Confira as chaves na aba LLM.", "ajustes"
+        )
 
     def _executar_comando(self, texto: str) -> None:
         comando = self.registro.interpretar(texto)

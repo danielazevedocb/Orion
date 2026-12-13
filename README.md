@@ -17,7 +17,7 @@ No PowerShell, na pasta do projeto:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 psutil==7.2.2 nvidia-ml-py==13.620.70 ddgs==9.16.1
+.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 pywin32-ctypes==0.2.3 psutil==7.2.2 nvidia-ml-py==13.620.70 ddgs==9.16.1
 ```
 
 Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python dele diretamente.
@@ -66,6 +66,13 @@ Abra **AJUSTES** (ou `Ctrl+,`), cole a chave no perfil, use **TESTAR CONEXÃO** 
 Há dois perfis, **Rápido** e **Pesado**, escolhidos no cabeçalho ou por texto ("usa o pesado", "volta para o rápido"). Qualquer provedor no padrão da OpenAI serve; um provedor local em `http://localhost` dispensa chave.
 
 Para desenvolvimento, `NVIDIA_API_KEY` no arquivo `.env` (copie de `.env.example`) vale quando não há chave salva. Esse arquivo guarda a chave em texto puro: não o compartilhe.
+
+## Seus dados
+
+Em AJUSTES, aba **Dados**:
+
+- **Exportar** grava num arquivo `.json` o que está salvo, sem as chaves. **Importar** mostra o que vai mudar antes de aplicar; as chaves são digitadas de novo.
+- **Apagar todos os meus dados** remove configurações, chaves, logs e a conversa, e fecha o Orion. Os arquivos em `Documentos\Orion` e nas pastas liberadas, os arquivos exportados e o `.env` ficam.
 
 ## Avaliar o modelo
 

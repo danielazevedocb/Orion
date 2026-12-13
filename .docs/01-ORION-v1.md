@@ -305,11 +305,13 @@ Barras finas (4 px), fundo `accent-dim` a 30%, preenchimento `accent`; passam pa
 
 ## D6. Tela de Configurações (v1)
 Janela modal no mesmo estilo (painel de vidro, cantos decorativos).
-- Abas: **LLM** · **Segurança** · **Aparência**. *(As abas Voz e Integrações chegam na [v2](02-ORION-v2.md#d-integracoes).)*
+- Abas: **LLM** · **Segurança** · **Aparência** · **Dados**. *(As abas Voz e Integrações chegam na [v2](02-ORION-v2.md#d-integracoes).)*
 - **LLM:** perfis Rápido e Pesado, cada um com provedor/URL, chave (oculta), modelo, `suporta ferramentas`, **Testar conexão** e **Remover chave**.
 - **Segurança:** modo de confirmação (**Rigoroso · Equilibrado · Mínimo**) com texto explicando cada um e aviso de que ações irreversíveis sempre pedem confirmação; listas permitidas (pastas e programas); retenção dos logs.
 - **Aparência:** reduzir animações, escala da interface.
-- Dados: **Exportar**, **Importar** e **Apagar todos os meus dados**.
+- **Dados** (quarta aba): **Exportar** e **Importar** (sem chaves) e **Apagar todos os meus dados**.
+  - Importar mostra antes os provedores, o modo de confirmação e as pastas; pastas que não valem no computador ficam de fora.
+  - Apagar remove configurações, chaves, logs e a conversa, e fecha o app; os arquivos do usuário ficam.
 - Rodapé: **SALVAR** e **FECHAR**.
 
 ## D7. Primeira execução (boas-vindas)
@@ -388,7 +390,7 @@ QPushButton:hover { background: rgba(12, 36, 56, 0.82); border-color: #2DD9FF; }
 - [x] Painéis de Hora, Sistema, GPU, Agentes, Linha do tempo e Notificações
 - [x] Barra de chat inferior com botão Enviar
 - [x] Cartão de confirmação com nível e selo de segredos ocultados
-- [ ] Tela de configurações (LLM, Segurança, Aparência), com exportar e importar
+- [x] Tela de configurações (LLM, Segurança, Aparência, Dados), com exportar e importar
 - [ ] Assistente de primeira execução (4 passos)
 - [x] Estados vazios e de erro em todos os painéis
 - [x] Animação pausa em segundo plano; opção de reduzir animações

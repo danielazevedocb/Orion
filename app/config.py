@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
 
@@ -71,6 +71,8 @@ def erro_na_url(url: str) -> str | None:
         return "A URL não é válida."
     if not partes.hostname or partes.scheme not in ("http", "https"):
         return "Informe uma URL completa, começando com https://."
+    if partes.username or partes.password:
+        return "Não coloque usuário nem senha na URL; a chave tem campo próprio."
     if partes.scheme == "http" and not eh_local(url):
         return "Use https://. HTTP só é aceito para um provedor neste computador."
     return None
@@ -93,47 +95,37 @@ def _pasta_local(valor: object) -> bool:
     return pasta.is_absolute() and len(pasta.drive) == 2 and pasta.drive.endswith(":")
 
 
-def carregar() -> Config:
+def de_dados(dados: dict) -> Config:
+    """Valida o conteúdo de um arquivo; lança KeyError, TypeError ou ValueError."""
     config = padrao()
-    try:
-        dados = json.loads(caminho().read_text(encoding="utf-8"))
-        for nome in NOMES_DE_PERFIL:
-            salvo = dados["perfis"][nome]
-            url, modelo = salvo["url"], salvo["modelo"]
-            ferramentas = salvo["suporta_ferramentas"]
-            if not (
-                isinstance(url, str) and isinstance(modelo, str) and isinstance(ferramentas, bool)
-            ):
-                raise TypeError(f"perfil {nome} com tipo inválido")
-            config.perfis[nome] = Perfil(nome, url, modelo, ferramentas)
-        if dados["ativo"] in NOMES_DE_PERFIL:
-            config.ativo = dados["ativo"]
-        # Campos novos são opcionais: um arquivo antigo não pode perder os perfis.
-        if dados.get("modo_confirmacao") in list(Modo):
-            config.modo_confirmacao = Modo(dados["modo_confirmacao"])
-        dias = dados.get("retencao_dias")
-        if type(dias) is int and 1 <= dias <= RETENCAO_MAXIMA:
-            config.retencao_dias = dias
-        if type(dados.get("reduzir_animacoes")) is bool:
-            config.reduzir_animacoes = dados["reduzir_animacoes"]
-        if type(dados.get("escala")) is int and dados["escala"] in ESCALAS:
-            config.escala = dados["escala"]
-        if type(dados.get("ocultar_gpu")) is bool:
-            config.ocultar_gpu = dados["ocultar_gpu"]
-        if isinstance(dados.get("pastas_extras"), list):
-            config.pastas_extras = tuple(p for p in dados["pastas_extras"] if _pasta_local(p))
-    except FileNotFoundError:
-        pass
-    except (OSError, ValueError, KeyError, TypeError):
-        log.warning("config.json ilegível; usando os valores padrão", exc_info=True)
-        return padrao()
+    for nome in NOMES_DE_PERFIL:
+        salvo = dados["perfis"][nome]
+        url, modelo = salvo["url"], salvo["modelo"]
+        ferramentas = salvo["suporta_ferramentas"]
+        if not (isinstance(url, str) and isinstance(modelo, str) and isinstance(ferramentas, bool)):
+            raise TypeError(f"perfil {nome} com tipo inválido")
+        config.perfis[nome] = Perfil(nome, url, modelo, ferramentas)
+    if dados["ativo"] in NOMES_DE_PERFIL:
+        config.ativo = dados["ativo"]
+    # Campos novos são opcionais: um arquivo antigo não pode perder os perfis.
+    if dados.get("modo_confirmacao") in list(Modo):
+        config.modo_confirmacao = Modo(dados["modo_confirmacao"])
+    dias = dados.get("retencao_dias")
+    if type(dias) is int and 1 <= dias <= RETENCAO_MAXIMA:
+        config.retencao_dias = dias
+    if type(dados.get("reduzir_animacoes")) is bool:
+        config.reduzir_animacoes = dados["reduzir_animacoes"]
+    if type(dados.get("escala")) is int and dados["escala"] in ESCALAS:
+        config.escala = dados["escala"]
+    if type(dados.get("ocultar_gpu")) is bool:
+        config.ocultar_gpu = dados["ocultar_gpu"]
+    if isinstance(dados.get("pastas_extras"), list):
+        config.pastas_extras = tuple(p for p in dados["pastas_extras"] if _pasta_local(p))
     return config
 
 
-def salvar(config: Config) -> None:
-    destino = caminho()
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    dados = {
+def para_dados(config: Config) -> dict:
+    return {
         "ativo": config.ativo,
         "modo_confirmacao": config.modo_confirmacao.value,
         "retencao_dias": config.retencao_dias,
@@ -143,6 +135,16 @@ def salvar(config: Config) -> None:
         "pastas_extras": list(config.pastas_extras),
         "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},
     }
+
+
+def aplicar(destino: Config, origem: Config) -> None:
+    """Copia tudo para o objeto que a janela já está usando."""
+    for campo in fields(Config):
+        setattr(destino, campo.name, getattr(origem, campo.name))
+
+
+def gravar_json(destino: Path, dados: dict) -> None:
+    """Escrita atômica: o arquivo antigo só é trocado quando o novo está completo."""
     descritor, temporario = tempfile.mkstemp(dir=destino.parent, suffix=".tmp")
     try:
         with os.fdopen(descritor, "w", encoding="utf-8") as arquivo:
@@ -150,3 +152,19 @@ def salvar(config: Config) -> None:
         os.replace(temporario, destino)
     finally:
         Path(temporario).unlink(missing_ok=True)
+
+
+def carregar() -> Config:
+    try:
+        return de_dados(json.loads(caminho().read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, KeyError, TypeError):
+        log.warning("config.json ilegível; usando os valores padrão", exc_info=True)
+    return padrao()
+
+
+def salvar(config: Config) -> None:
+    destino = caminho()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    gravar_json(destino, para_dados(config))
