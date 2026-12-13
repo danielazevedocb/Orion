@@ -8,7 +8,7 @@ Assistente desktop para um único usuário: painel escuro em estilo HUD, com a c
 
 PySide6 6.12.1 (widgets, QSS e `QPainter`). Fontes embutidas em `app/fontes/` (licença OFL): Orbitron no logotipo; Rajdhani em títulos, valores e botões; Segoe UI no texto e no chat.
 
-Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`), cartão de confirmação (`app/confirmacao.py`) cartão de aviso no palco (`app/avisos.py`) assistente de primeira execução (`app/assistente.py`, 4 passos com VOLTAR, AVANÇAR e PULAR ASSISTENTE) linha do tempo (`app/linha_do_tempo.py`) painel de notificações (`app/notificacoes.py`) e janela de configurações (`app/configuracoes.py`, abas LLM, Segurança, Aparência e Dados). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
+Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`, com a linha “Resumo do começo” no topo quando a conversa é longa, editável e apagável como as outras), cartão de confirmação (`app/confirmacao.py`) cartão de aviso no palco (`app/avisos.py`) assistente de primeira execução (`app/assistente.py`, 4 passos com VOLTAR, AVANÇAR e PULAR ASSISTENTE) linha do tempo (`app/linha_do_tempo.py`) painel de notificações (`app/notificacoes.py`) e janela de configurações (`app/configuracoes.py`, abas LLM, Segurança, Aparência e Dados). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
 
 ## Tokens e componentes
 

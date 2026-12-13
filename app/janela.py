@@ -45,7 +45,7 @@ from app.config import NOMES_DE_PERFIL, eh_local, host
 from app.configuracoes import Configuracoes
 from app.confirmacao import Confirmacao
 from app.filtro import Achados, frase, ocultar, resumir
-from app.historico import Historico
+from app.historico import Historico, cortar_resumo, mensagem_de_resumo
 from app.linha_do_tempo import LinhaDoTempo
 from app.llm import (
     SemChave,
@@ -53,6 +53,7 @@ from app.llm import (
     conversar,
     criar_cliente,
     provedor_fora,
+    resumir_conversa,
     tempo_de_espera,
     tipo_de_erro,
     traduzir_erro,
@@ -118,6 +119,7 @@ class Pedido(QThread):
     pediu_confirmacao = Signal(object)  # Pergunta
     tentou_de_novo = Signal(str, int)  # tipo do erro e segundos até a nova tentativa
     trocou_de_perfil = Signal(str, str)  # perfil que vai responder e tipo do erro do outro
+    resumiu = Signal(str, object, str)  # resumo (vazio se falhou), mensagens cobertas, tipo do erro
 
     def __init__(self, tarefa: Callable[["Pedido"], tuple[bool, str]], parent: QWidget) -> None:
         super().__init__(parent)
@@ -547,6 +549,8 @@ class Janela(QWidget):
 
     def _perguntar_ao_modelo(self) -> None:
         historico, perfil = self.historico.para_llm(), self.config.perfil_ativo
+        antigas, resumo = self.historico.a_resumir(), self.historico.resumo
+        recentes = self.historico.depois_de(antigas)
         perfis = tuple(self.config.perfis.values())
         outro = self.config.perfis[self._outro_perfil()]
         # Dois perfis iguais falhariam juntos.
@@ -556,7 +560,9 @@ class Janela(QWidget):
         )
 
         def tarefa(pedido: Pedido) -> tuple[bool, str]:
+            nonlocal historico
             agiu = False  # já houve texto ou ferramenta: refazer duplicaria a ação
+            conhecidos = tuple(chave for p in perfis if (chave := obter_chave(p)[0]))
 
             def usar_ferramenta(nome: str, argumentos: str) -> None:
                 nonlocal agiu
@@ -579,11 +585,39 @@ class Janela(QWidget):
                     ao_usar_ferramenta=usar_ferramenta,
                     ao_terminar_ferramenta=pedido.terminou_ferramenta.emit,
                     ao_ocultar=pedido.ocultou.emit,
-                    conhecidos=tuple(chave for p in perfis if (chave := obter_chave(p)[0])),
+                    conhecidos=conhecidos,
                     ao_receber_texto=receber,
                     cancelado=pedido.isInterruptionRequested,
                     ao_tentar_de_novo=pedido.tentou_de_novo.emit,
                 )
+
+            def resumir_antigas() -> None:
+                """Falhar aqui nunca derruba o pedido: ele segue só com o que cabe."""
+                nonlocal historico
+                texto, tipo = "", ""
+                try:
+                    cliente = criar_cliente(perfil)
+                    texto = cortar_resumo(
+                        resumir_conversa(
+                            cliente,
+                            perfil,
+                            resumo,
+                            antigas,
+                            conhecidos,
+                            pedido.isInterruptionRequested,
+                        )
+                    )
+                except (openai.APIError, SemChave, UrlInvalida) as erro:
+                    log.warning("não foi possível resumir a conversa: %s", type(erro).__name__)
+                    tipo = tipo_de_erro(erro)
+                if texto:
+                    historico = [mensagem_de_resumo(texto), *recentes]
+                pedido.resumiu.emit(texto, antigas, tipo)
+
+            if antigas:
+                resumir_antigas()
+            if pedido.isInterruptionRequested():
+                return True, ""
 
             try:
                 return True, perguntar(criar_cliente(perfil), perfil)
@@ -603,7 +637,7 @@ class Janela(QWidget):
                 pedido.trocou_de_perfil.emit(outro.nome, tipo_de_erro(erro))
                 return True, perguntar(reserva, outro)
 
-        self.linha_do_tempo.adicionar("pensando")
+        self.linha_do_tempo.adicionar("resumindo a conversa" if antigas else "pensando")
         self._iniciar(Pedido(tarefa, self))
 
     def _iniciar(self, pedido: Pedido) -> None:
@@ -620,6 +654,7 @@ class Janela(QWidget):
         pedido.pediu_confirmacao.connect(self._ao_pedir_confirmacao)
         pedido.tentou_de_novo.connect(self._ao_tentar_de_novo)
         pedido.trocou_de_perfil.connect(self._ao_trocar_de_perfil)
+        pedido.resumiu.connect(self._ao_resumir)
         # Métodos (e não lambdas) garantem a execução na thread da janela.
         pedido.respondeu.connect(self._ao_responder)
         pedido.falhou.connect(self._ao_falhar)
@@ -785,6 +820,19 @@ class Janela(QWidget):
         self.notificacoes.adicionar("aviso", texto)
         self.linha_do_tempo.concluir("falha", texto, "sem resposta")
         self.linha_do_tempo.adicionar(f"pensando (perfil {rotulo})")
+
+    @Slot(str, object, str)
+    def _ao_resumir(self, texto: str, cobertas: list[dict], tipo: str) -> None:
+        if texto:
+            self.historico.guardar_resumo(texto, cobertas)
+            self.linha_do_tempo.concluir("ok", ocultar(texto)[:LIMITE_DO_DETALHE])
+        else:
+            self.linha_do_tempo.concluir("falha", "Não consegui resumir as mensagens antigas.")
+        # Sem rede, o aviso não pode esperar o pedido principal falhar também (RF-11).
+        if tipo == "offline" and not eh_local(self.config.perfil_ativo.url):
+            self.definir_offline(True)
+            self.notificacoes.adicionar("aviso", "O provedor não respondeu.")
+        self.linha_do_tempo.adicionar("pensando")
 
     @Slot(str)
     def _ao_responder(self, resposta: str) -> None:

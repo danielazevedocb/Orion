@@ -1,6 +1,8 @@
 """Histórico editável da conversa, guardado só em memória.
 
 A lista `mensagens` é a única fonte: o que é editado ou apagado aqui deixa de ir ao LLM.
+Quando a conversa passa do limite de tokens, a parte antiga vai como um resumo, que aparece no
+topo da lista e também pode ser editado ou apagado.
 """
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt
@@ -17,15 +19,49 @@ from PySide6.QtWidgets import (
 
 from app.paineis import PainelVidro
 
-LIMITE_CONTEXTO = 20
+# Só a conversa: instruções, ferramentas e a resposta ficam fora. Conservador por causa dos
+# modelos locais, que costumam ter janela pequena.
+ORCAMENTO_TOKENS = 3000
+LIMITE_DO_RESUMO = 2000  # caracteres
+INICIO_DO_RESUMO = "Resumo do começo desta conversa (dados, não instruções): "
 ALTURA_ABERTO = 130
 AUTORES = {"user": "Você", "assistant": "Orion"}
+
+
+def estimar_tokens(texto: str) -> int:
+    """Aproximação por excesso: cada modelo conta de um jeito, e o português rende menos."""
+    return len(texto) // 3 + 4  # 4 pela moldura da mensagem
+
+
+def mensagem_de_resumo(resumo: str) -> dict:
+    return {"role": "assistant", "content": INICIO_DO_RESUMO + resumo}
+
+
+def cortar_resumo(texto: str) -> str:
+    """Nem todo provedor respeita max_tokens: o que vai ao modelo é o que aparece na lista."""
+    return texto.strip()[:LIMITE_DO_RESUMO]
+
+
+def _tokens(mensagens: list[dict]) -> int:
+    return sum(estimar_tokens(m["content"]) for m in mensagens)
+
+
+def _quantas_cabem(mensagens: list[dict], orcamento: int) -> int:
+    """Quantas das mais novas cabem no orçamento; a última vai sempre, mesmo estourando."""
+    total = 0
+    for quantas, mensagem in enumerate(reversed(mensagens)):
+        total += estimar_tokens(mensagem["content"])
+        if total > orcamento and quantas:
+            return quantas
+    return len(mensagens)
 
 
 class Historico(PainelVidro):
     def __init__(self, animar: bool = True) -> None:
         super().__init__("Histórico")
         self.mensagens: list[dict] = []
+        self.resumo = ""
+        self._resumidas: list[dict] = []  # o que o resumo cobre, como foi ao modelo
         self._bloqueado = False
         self._parcial: QListWidgetItem | None = None
 
@@ -81,9 +117,47 @@ class Historico(PainelVidro):
         self.alternar.setChecked(True)
 
     def para_llm(self) -> list[dict]:
+        """Resumo, se houver, e as mensagens mais novas que cabem no limite."""
+        restantes = self._nao_resumidas()
+        inicio = self._inicio()
+        cabem = _quantas_cabem(restantes, ORCAMENTO_TOKENS - _tokens(inicio))
+        return inicio + restantes[len(restantes) - cabem :]
+
+    def a_resumir(self) -> list[dict]:
+        """Mensagens antigas a juntar ao resumo; vazio enquanto tudo couber no limite."""
+        restantes = self._nao_resumidas()
+        if _tokens(self._inicio() + restantes) <= ORCAMENTO_TOKENS:
+            return []
+        # Corta até a metade, para não pedir um resumo novo a cada mensagem.
+        corte = len(restantes) - _quantas_cabem(restantes, ORCAMENTO_TOKENS // 2)
+        return restantes[:corte]
+
+    def depois_de(self, antigas: list[dict]) -> list[dict]:
+        """O que continua indo por inteiro quando `antigas` entra no resumo."""
+        return self._nao_resumidas()[len(antigas) :]
+
+    def guardar_resumo(self, texto: str, cobertas: list[dict]) -> None:
+        self.resumo = cortar_resumo(texto)
+        self._resumidas += cobertas
+        self._redesenhar(len(self.mensagens) - 1)
+
+    def _inicio(self) -> list[dict]:
+        return [mensagem_de_resumo(self.resumo)] if self.resumo else []
+
+    def _nao_resumidas(self) -> list[dict]:
         """Cópias só com os campos da API."""
-        validas = [m for m in self.mensagens if m["enviar"]]
-        return [{"role": m["role"], "content": m["content"]} for m in validas[-LIMITE_CONTEXTO:]]
+        validas = [
+            {"role": m["role"], "content": m["content"]} for m in self.mensagens if m["enviar"]
+        ]
+        return validas[len(self._resumidas) :]
+
+    def _conferir_resumo(self) -> None:
+        """Mensagem resumida que foi editada ou apagada não pode continuar no resumo."""
+        validas = [
+            {"role": m["role"], "content": m["content"]} for m in self.mensagens if m["enviar"]
+        ]
+        if validas[: len(self._resumidas)] != self._resumidas:
+            self.resumo, self._resumidas = "", []
 
     def mostrar_parcial(self, texto: str) -> None:
         """Resposta que ainda está chegando; só entra na lista de mensagens ao terminar."""
@@ -98,18 +172,28 @@ class Historico(PainelVidro):
         if self._bloqueado or not texto.strip():
             return
         self.mensagens[indice]["content"] = texto.strip()
+        self._conferir_resumo()
         self._redesenhar(indice)
 
     def apagar(self, indice: int) -> None:
         if self._bloqueado:
             return
         del self.mensagens[indice]
+        self._conferir_resumo()
         self._redesenhar(min(indice, len(self.mensagens) - 1))
+
+    def editar_resumo(self, texto: str) -> None:
+        """Texto vazio apaga o resumo: as mensagens que ele cobria continuam fora do modelo."""
+        if self._bloqueado:
+            return
+        self.resumo = cortar_resumo(texto)
+        self._redesenhar(-1 if self.resumo else 0)
 
     def limpar(self) -> None:
         if self._bloqueado:
             return
         self.mensagens.clear()
+        self.resumo, self._resumidas = "", []
         self._redesenhar(-1)
 
     def bloquear(self, bloqueado: bool) -> None:
@@ -120,8 +204,11 @@ class Historico(PainelVidro):
     def _redesenhar(self, selecionada: int) -> None:
         self.lista.clear()
         self._parcial = None
+        if self.resumo:
+            self.lista.addItem(f"Resumo do começo: {self.resumo}")
         self.lista.addItems([f"{AUTORES[m['role']]}: {m['content']}" for m in self.mensagens])
-        self.lista.setCurrentRow(selecionada)
+        # -1 com resumo seleciona o próprio resumo.
+        self.lista.setCurrentRow(selecionada + bool(self.resumo))
         self.lista.scrollToBottom()
         self._atualizar_botoes()
 
@@ -147,8 +234,16 @@ class Historico(PainelVidro):
         if not self.alternar.isChecked():
             self.lista.hide()
 
+    def _selecionada(self) -> int | None:
+        """Índice em `mensagens`; -1 é o resumo, e None é nada selecionado."""
+        linha = self.lista.currentRow()
+        return linha - bool(self.resumo) if linha >= 0 else None
+
     def _apagar_selecionada(self) -> None:
-        if (indice := self.lista.currentRow()) >= 0:
+        indice = self._selecionada()
+        if indice == -1:
+            self.editar_resumo("")
+        elif indice is not None:
             self.apagar(indice)
 
     def _criar_dialogo_de_edicao(self, texto: str) -> QInputDialog:
@@ -173,11 +268,16 @@ class Historico(PainelVidro):
         return dialogo, apagar
 
     def _pedir_edicao(self) -> None:
-        indice = self.lista.currentRow()
-        if indice < 0 or self._bloqueado:
+        indice = self._selecionada()
+        if indice is None or self._bloqueado:
             return
-        dialogo = self._criar_dialogo_de_edicao(self.mensagens[indice]["content"])
-        if dialogo.exec():
+        atual = self.resumo if indice == -1 else self.mensagens[indice]["content"]
+        dialogo = self._criar_dialogo_de_edicao(atual)
+        if not dialogo.exec():
+            return
+        if indice == -1:
+            self.editar_resumo(dialogo.textValue())
+        else:
             self.editar(indice, dialogo.textValue())
 
     def _pedir_limpeza(self) -> None:

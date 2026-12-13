@@ -2,7 +2,7 @@
 
 Assistente desktop para Windows que entende pedidos em linguagem natural e executa ações no computador. Feito em Python e PySide6.
 
-**Status:** v1 em desenvolvimento. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável, os painéis de CPU, RAM e GPU, três habilidades (abrir aplicativos, arquivos e busca na web), confirmação por níveis, filtro de segredos, log e linha do tempo do agente.
+**Status:** v1 em desenvolvimento. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável e resumo automático das conversas longas, os painéis de CPU, RAM e GPU, três habilidades (abrir aplicativos, arquivos e busca na web), confirmação por níveis, filtro de segredos, log e linha do tempo do agente.
 
 ## Requisitos
 
