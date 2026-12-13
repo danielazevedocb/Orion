@@ -786,6 +786,7 @@ class Janela(QWidget):
                 "e repita o pedido.",
                 "LIBERAR PASTA…",
             )
+        self.cabeca.pulsar(ok)
         passo = next(
             (p for p in reversed(self.linha_do_tempo.passos) if p.estado == "andamento"), None
         )

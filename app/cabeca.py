@@ -15,6 +15,8 @@ from app import tema
 ANEIS = 24
 GOMOS = 32
 FAIXAS_PROFUNDIDADE = 4
+PASSO_DO_FUNDO = 3  # px entre as linhas de fundo do palco
+DURACAO_DO_PULSO = 0.8  # segundos
 
 
 def _ponto_cabeca(anel: int, gomo: int) -> tuple[float, float, float]:
@@ -162,6 +164,9 @@ class Cabeca(QWidget):
         self._ferramenta = ""
         self._ferramenta_ate = 0.0
         self._erro_ate = 0.0
+        self._pulso_desde = -DURACAO_DO_PULSO
+        self._pulso_cor = tema.OK
+        self._linhas_de_fundo: tuple[tuple[int, int], list[QLineF]] = ((0, 0), [])
         self._quadros: deque[float] = deque(maxlen=60)
         self._duracoes: deque[float] = deque(maxlen=60)
         self._relogio = QElapsedTimer()
@@ -189,6 +194,13 @@ class Cabeca(QWidget):
         self._ferramenta = nome
         self._ferramenta_ate = self.agora() + 1.5
 
+    def pulsar(self, ok: bool) -> None:
+        """Anel curto quando uma ação termina; nada com movimento reduzido."""
+        if self.reduzir_movimento:
+            return
+        self._pulso_cor = tema.OK if ok else tema.WARN
+        self._pulso_desde = self.agora()
+
     def agora(self) -> float:
         return self._relogio.elapsed() / 1000
 
@@ -212,6 +224,7 @@ class Cabeca(QWidget):
         fundo.setColorAt(0, QColor(tema.BG_GRADIENTE_A))
         fundo.setColorAt(1, QColor(tema.BG_GRADIENTE_B))
         pintor.fillRect(self.rect(), fundo)
+        self._desenhar_fundo(pintor)
         pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         pensando = self.estado == "pensando"
@@ -242,7 +255,12 @@ class Cabeca(QWidget):
         if executando:
             self._desenhar_execucao(pintor, centro, raio, t * movimento)
 
+        parte = (t - self._pulso_desde) / DURACAO_DO_PULSO
+        if 0 <= parte < 1 and movimento:
+            self._desenhar_pulso(pintor, centro, raio, parte)
+
         pintor.setBrush(Qt.BrushStyle.NoBrush)
+        self._desenhar_cantoneiras(pintor, cor_base)
         if confirmando:
             self._desenhar_alerta(pintor, centro, raio, t * movimento)
         else:
@@ -336,6 +354,37 @@ class Cabeca(QWidget):
         pintor.setPen(QPen(_cor(tema.WARN, int(90 + 165 * pulso)), 2.0))
         pintor.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 10, 10)
         pintor.drawEllipse(centro, raio * 1.12, raio * 1.42)
+
+    def _desenhar_fundo(self, pintor) -> None:
+        """Linhas horizontais fixas, refeitas só quando o palco muda de tamanho."""
+        tamanho = (self.width(), self.height())
+        if self._linhas_de_fundo[0] != tamanho:
+            largura, altura = tamanho
+            linhas = [QLineF(0, y, largura, y) for y in range(0, altura, PASSO_DO_FUNDO)]
+            self._linhas_de_fundo = (tamanho, linhas)
+        pintor.setPen(QPen(_cor(tema.ACCENT, 9), 1.0))
+        pintor.drawLines(self._linhas_de_fundo[1])
+
+    def _desenhar_cantoneiras(self, pintor, cor_base) -> None:
+        recuo, braco = 10.5, 22.0
+        pintor.setPen(QPen(_cor(cor_base, 150), 1.0))
+        for x, sentido_x in ((recuo, 1), (self.width() - recuo, -1)):
+            for y, sentido_y in ((recuo, 1), (self.height() - recuo, -1)):
+                canto = QPointF(x, y)
+                pintor.drawPolyline(
+                    [
+                        canto + QPointF(sentido_x * braco, 0),
+                        canto,
+                        canto + QPointF(0, sentido_y * braco),
+                    ]
+                )
+
+    def _desenhar_pulso(self, pintor, centro, raio, parte) -> None:
+        """Anel que cresce e some; `parte` vai de 0 a 1."""
+        pintor.setBrush(Qt.BrushStyle.NoBrush)
+        pintor.setPen(QPen(_cor(self._pulso_cor, int(220 * (1 - parte))), 2.0))
+        alcance = raio * (0.9 + 0.8 * parte)
+        pintor.drawEllipse(centro, alcance, alcance)
 
     def _desenhar_medidor(self, pintor: QPainter) -> None:
         if len(self._quadros) < 2:

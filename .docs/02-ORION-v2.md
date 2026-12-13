@@ -168,7 +168,7 @@ Regra de cada fase: ferramenta testada sozinha → registrada → testada por te
 
 | Projeto | O que aproveitamos |
 |---|---|
-| **JARVIS (adewaskar)** | Juntar frases cortadas, evitar o próprio eco, falar por frase e aviso durante ferramentas (RF-06) |
+| **JARVIS (adewaskar)** | Juntar frases cortadas, evitar o próprio eco, falar por frase e aviso durante ferramentas (RF-06); partículas que reagem ao volume (D3) |
 | **Leon** | Modo automático |
 | **JARVIS (ankitjha67)** | "Desk" diário, clima e qualidade do ar, vários provedores por serviço |
 | **Chuchote e Home Assistant (voz local)** | Pipeline de voz: palavra de ativação, VAD, Whisper, Piper, barge-in |
@@ -208,7 +208,7 @@ O seletor do cabeçalho passa de `COMANDO · AGENTE` para `COMANDO · AGENTE · 
 | Estado | Visual |
 |---|---|
 | Ouvindo | Ondas ciano pulsando ao redor, brilho mais forte nos olhos |
-| Falando | Brilho acompanha a voz (amplitude do áudio) |
+| Falando | Brilho acompanha a voz (amplitude do áudio); ideia a avaliar: partículas ao redor da cabeça se afastam com o volume (vista no adewaskar/jarvis) |
 | Interrompido | Corte rápido da animação e volta para *Ouvindo* |
 
 - Transcrição aparece em tempo real na barra de chat, com opção de corrigir antes de enviar.

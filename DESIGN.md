@@ -22,6 +22,7 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Com "Mostrar animações" desligado no Windows, ou "Reduzir animações" marcado na aba Aparência, a cabeça não gira, não varre e não orbita partículas.
 - Aguardando confirmação: halo, malha e contorno em `warn` no palco e em volta da cabeça, pulsando (fixo com animações reduzidas).
 - Escala da interface (90, 100, 110 ou 125%) pelo `QT_SCALE_FACTOR`; vale na próxima abertura.
+- Palco: linhas de fundo fixas e cantoneiras na cor do estado. Ao terminar uma ação, um anel cresce e some em 800 ms (`ok` concluída, `warn` não concluída); com animações reduzidas, não há anel.
 - Painéis Sistema e GPU: uma barra de 4 px por medida (`accent`; `warn` acima de 80%, `danger` acima de 95%), com o número ao lado; atualizam a cada 1 s e param com a janela minimizada.
 - Confirmação de ação: borda e etiqueta de nível em `warn` (`danger` se irreversível), ação, modo ativo e conteúdo completo; CANCELAR é o padrão, e Enter nunca autoriza.
 - Linha do tempo: cada passo tem ícone, horário e texto, não só cor; clicar abre os detalhes. O indicador de andamento para quando as animações estão desligadas.

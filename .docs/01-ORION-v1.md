@@ -281,6 +281,8 @@ Barras finas (4 px), fundo `accent-dim` a 30%, preenchimento `accent`; passam pa
 - Faixa de varredura (scanner) que percorre a cabeça de cima para baixo a cada ~6 s.
 - Base: dois ou três arcos concêntricos (halo) em ciano, com gradiente que some nas pontas.
 - Fundo do palco: gradiente radial, com partículas muito sutis. Título: "INTERFACE NEURAL HOLOGRÁFICA".
+- Moldura do palco: linhas de fundo horizontais fixas e muito sutis no fundo (só no palco, nunca sob texto corrido) e cantoneiras nos quatro cantos, na cor do estado.
+- Fim de ação: um anel cresce e some em 800 ms (`ok` se concluída, `warn` se não concluída).
 
 **Estados da cabeça (v1)**
 
@@ -345,7 +347,7 @@ Mensagens sempre curtas, sem jargão técnico, em português.
 - Métricas de sistema a cada 1 s, com transição suave nas barras (200 ms).
 - Entrada da janela: painéis com fade e leve deslocamento (250 ms, escalonados); troca de estado: transição de cor em 300 ms; notificação nova com destaque `accent` por 2 s.
 - Com a janela minimizada ou em segundo plano, a animação da cabeça **pausa** (ou cai para 10 quadros por segundo).
-- **Reduzir animações** desliga varredura, partículas e rotação, mantendo só o brilho.
+- **Reduzir animações** desliga varredura, partículas, rotação e o anel de fim de ação, mantendo só o brilho. As linhas de fundo e as cantoneiras são fixas e continuam.
 - Meta: uso de CPU da interface abaixo de 10% em ociosidade em um PC comum.
 
 ## D10. Notas de implementação (PySide6)
