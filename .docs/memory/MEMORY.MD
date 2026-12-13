@@ -15,13 +15,14 @@ Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 5 do roadmap concluídas.
 - Arquivos em `Documentos\Orion` (principal) e nas pastas que o usuário liberar; busca na web com `ddgs`, sem chave.
 - Pasta não liberada gera cartão; só o usuário escolhe a pasta, nunca o caminho pedido pelo modelo.
 - Confirmação em três modos; só *Altera* é lembrada, por ação, até o app fechar.
+- Troca automática de perfil (RF-11): opcional, só no pedido em que o provedor falhou, nunca depois de uma ferramenta.
 - Apagar todos os dados remove também o `config.json` e fecha o app; arquivos do usuário ficam.
 
 Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisões).
 
 ## Próximo passo
 
-Fechar os itens da v1 fora do roadmap: o resto do RF-11 (novas tentativas com espera e troca automática de perfil) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
+Fechar os itens da v1 fora do roadmap: limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
 
 ## Pendências
 

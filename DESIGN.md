@@ -28,7 +28,7 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Selo `🔒 segredos ocultados` ao lado do ENVIAR, só quando algo foi mascarado.
 - Notificações: a mais nova no topo, com ícone, horário e texto curto (ok, aviso, erro); destaque `accent` por 2 s; até 50, só em memória. Trazem o nome da ação, nunca o conteúdo do resultado.
 - Cartão de aviso: borda `warn`, ícone e texto, a ação e DISPENSAR; usado no limite da API (contagem regressiva, trocar de perfil) e na pasta não liberada.
-- Sem conexão: "● MODO OFFLINE" em `warn` no cabeçalho, com TENTAR DE NOVO. Durante um pedido, vale o estado do pedido.
+- Sem conexão: "● MODO OFFLINE" em `warn` no cabeçalho, com TENTAR DE NOVO. Durante um pedido, vale o estado do pedido; cada nova tentativa e a troca automática de perfil viram notificação `warn`.
 - Medida sem valor: traço e a legenda "sem dados" na mesma linha, sem aumentar o painel.
 - Notificação com ação termina em "abrir AJUSTES" e responde a clique ou Enter.
 - Janela minimizada pausa a animação; em segundo plano, cai para 10 quadros por segundo.

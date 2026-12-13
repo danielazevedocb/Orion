@@ -163,7 +163,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web | ✔ concluída, com confirmação para criar arquivos (antecipada da fase 5) |
 | 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ✔ concluída: três modos de confirmação, filtro de segredos, log em arquivo e linha do tempo |
 
-Situação em 2026-12-12. Do RF-09, já é possível ver, editar, apagar e limpar o histórico; faltam o limite por tokens e o resumo automático; dados sensíveis são mascarados antes de ir ao LLM, e o histórico não é gravado em disco.
+Situação em 2026-12-12. Do RF-09, já é possível ver, editar, apagar e limpar o histórico; faltam o limite por tokens e o resumo automático; dados sensíveis são mascarados antes de ir ao LLM, e o histórico não é gravado em disco. Do RF-11, estão prontas as novas tentativas com espera crescente (1 s e 2 s) e a troca automática de perfil, desligada por padrão: vale só para o pedido e só antes de haver texto ou ferramenta.
 
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
@@ -306,7 +306,7 @@ Barras finas (4 px), fundo `accent-dim` a 30%, preenchimento `accent`; passam pa
 ## D6. Tela de Configurações (v1)
 Janela modal no mesmo estilo (painel de vidro, cantos decorativos).
 - Abas: **LLM** · **Segurança** · **Aparência** · **Dados**. *(As abas Voz e Integrações chegam na [v2](02-ORION-v2.md#d-integracoes).)*
-- **LLM:** perfis Rápido e Pesado, cada um com provedor/URL, chave (oculta), modelo, `suporta ferramentas`, **Testar conexão** e **Remover chave**.
+- **LLM:** perfis Rápido e Pesado, cada um com provedor/URL, chave (oculta), modelo, `suporta ferramentas`, **Testar conexão** e **Remover chave**. Abaixo, a opção de trocar de perfil automaticamente quando o provedor não responde.
 - **Segurança:** modo de confirmação (**Rigoroso · Equilibrado · Mínimo**) com texto explicando cada um e aviso de que ações irreversíveis sempre pedem confirmação; listas permitidas (pastas e programas); retenção dos logs.
 - **Aparência:** reduzir animações, escala da interface.
 - **Dados** (quarta aba): **Exportar** e **Importar** (sem chaves) e **Apagar todos os meus dados**.

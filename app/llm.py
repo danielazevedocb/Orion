@@ -3,6 +3,7 @@
 import logging
 import math
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -20,6 +21,7 @@ log = logging.getLogger(__name__)
 LIMITE_PASSOS = 6
 LIMITE_DE_FALHAS = 3
 TEMPO_DE_CONEXAO = 4.0  # sem rede, o aviso precisa aparecer em até 5 s (RF-11)
+ESPERAS = (1, 2)  # segundos antes de cada nova tentativa, em ordem crescente
 
 INSTRUCOES = (
     "Você é o Orion, um assistente de desktop para Windows. Responda em português, de forma curta."
@@ -72,6 +74,43 @@ def tipo_de_erro(erro: Exception) -> str:
         # Demora na resposta não é falta de rede: só a falha ao conectar é.
         return "offline" if type(erro.__cause__).__name__ == "ConnectTimeout" else ""
     return "offline" if isinstance(erro, openai.APIConnectionError) else ""
+
+
+def provedor_fora(erro: Exception) -> bool:
+    """Sem conexão, sem resposta ou falha do próprio provedor: o outro perfil pode atender."""
+    if isinstance(erro, openai.APIStatusError):
+        return erro.status_code >= 500
+    return isinstance(erro, openai.APIConnectionError)
+
+
+def _vale_repetir(erro: Exception) -> bool:
+    """Demora na resposta fica de fora: cada nova tentativa custaria o tempo limite inteiro."""
+    if isinstance(erro, openai.APITimeoutError):
+        return tipo_de_erro(erro) == "offline"
+    return provedor_fora(erro)
+
+
+def _com_tentativas(
+    pedir: Callable[[], None],
+    recebeu: Callable[[], bool],
+    avisar: Callable[[str, int], None] | None,
+    cancelado: Callable[[], bool],
+    dormir: Callable[[float], None],
+) -> None:
+    """Repete só enquanto nada chegou, para não duplicar texto nem chamadas de ferramenta."""
+    for espera in ESPERAS:
+        try:
+            return pedir()
+        except openai.APIError as erro:
+            if recebeu() or not _vale_repetir(erro):
+                raise
+            if avisar:
+                avisar(tipo_de_erro(erro), espera)
+        for _ in range(espera * 10):  # em fatias: fechar a janela não pode esperar a pausa
+            if cancelado():
+                return None
+            dormir(0.1)
+    return pedir()
 
 
 def tempo_de_espera(erro: Exception) -> int:
@@ -188,6 +227,8 @@ def conversar(
     conhecidos: tuple[str, ...] = (),
     ao_receber_texto: Callable[[str], None] | None = None,
     cancelado: Callable[[], bool] = lambda: False,
+    ao_tentar_de_novo: Callable[[str, int], None] | None = None,
+    dormir: Callable[[float], None] = time.sleep,
 ) -> str:
     """Devolve a resposta final; os pedaços de texto são avisados enquanto chegam."""
     ferramentas = perfil.suporta_ferramentas
@@ -220,22 +261,39 @@ def conversar(
             avisados = len(achados)
             ao_ocultar(set(achados))
 
-        with cliente.chat.completions.create(messages=enviadas, stream=True, **parametros) as fluxo:
-            for parte in fluxo:
-                if cancelado():
-                    return ""
-                if not parte.choices:
-                    continue
-                delta = parte.choices[0].delta
-                receber(filtro.alimentar(delta.content or ""))
-                for chamada in delta.tool_calls or []:
-                    atual = chamadas.setdefault(
-                        chamada.index, {"id": "", "nome": "", "argumentos": ""}
-                    )
-                    atual["id"] = chamada.id or atual["id"]
-                    if chamada.function:
-                        atual["nome"] = chamada.function.name or atual["nome"]
-                        atual["argumentos"] += chamada.function.arguments or ""
+        recebido: list[bool] = []
+
+        def pedir(
+            enviadas=enviadas,
+            parametros=parametros,
+            filtro=filtro,
+            chamadas=chamadas,
+            recebido=recebido,
+        ) -> None:
+            with cliente.chat.completions.create(
+                messages=enviadas, stream=True, **parametros
+            ) as fluxo:
+                for parte in fluxo:
+                    if cancelado():
+                        return
+                    if not parte.choices:
+                        continue
+                    delta = parte.choices[0].delta
+                    if delta.content or delta.tool_calls:
+                        recebido.append(True)
+                    receber(filtro.alimentar(delta.content or ""))
+                    for chamada in delta.tool_calls or []:
+                        atual = chamadas.setdefault(
+                            chamada.index, {"id": "", "nome": "", "argumentos": ""}
+                        )
+                        atual["id"] = chamada.id or atual["id"]
+                        if chamada.function:
+                            atual["nome"] = chamada.function.name or atual["nome"]
+                            atual["argumentos"] += chamada.function.arguments or ""
+
+        _com_tentativas(pedir, lambda r=recebido: bool(r), ao_tentar_de_novo, cancelado, dormir)
+        if cancelado():
+            return ""
         receber(filtro.final())
 
         # Um perfil sem ferramentas nunca executa uma chamada, mesmo que o modelo a invente.

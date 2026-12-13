@@ -87,6 +87,8 @@ def resumir(novo: Config, recusadas: list[str]) -> str:
         f"{NOMES_DE_PERFIL[nome]}: {host(perfil.url)} ({perfil.modelo})"
         for nome, perfil in novo.perfis.items()
     ]
+    if novo.troca_automatica:
+        linhas.append("Troca automática: ligada (um perfil responde pelo outro se ele falhar)")
     linhas.append(f"Confirmação: {MODOS[novo.modo_confirmacao][0]}")
     linhas.append(f"Pastas liberadas: {', '.join(novo.pastas_extras) or 'nenhuma'}")
     if recusadas:

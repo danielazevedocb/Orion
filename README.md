@@ -69,6 +69,8 @@ Abra **AJUSTES** (ou `Ctrl+,`), cole a chave no perfil, use **TESTAR CONEXÃO** 
 
 Há dois perfis, **Rápido** e **Pesado**, escolhidos no cabeçalho ou por texto ("usa o pesado", "volta para o rápido"). Qualquer provedor no padrão da OpenAI serve; um provedor local em `http://localhost` dispensa chave.
 
+Se o provedor não responder, o Orion tenta de novo duas vezes (após 1 s e 2 s). Em AJUSTES, aba **LLM**, dá para ligar a troca automática: o outro perfil responde aquele pedido, desde que ainda não tenha havido texto nem ferramenta (e, sem conexão, só se ele usar outro servidor). Com o outro perfil num modelo local, funciona sem internet.
+
 Para desenvolvimento, `NVIDIA_API_KEY` no arquivo `.env` (copie de `.env.example`) vale quando não há chave salva. Esse arquivo guarda a chave em texto puro: não o compartilhe.
 
 ## Seus dados

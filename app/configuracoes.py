@@ -376,10 +376,22 @@ class Configuracoes(QDialog):
         self.config = config
 
         aba = QWidget()
-        lado_a_lado = QHBoxLayout(aba)
+        coluna = QVBoxLayout(aba)
+        lado_a_lado = QHBoxLayout()
+        coluna.addLayout(lado_a_lado)
         self.campos = {nome: CamposDoPerfil(config.perfis[nome]) for nome in NOMES_DE_PERFIL}
         for campos in self.campos.values():
             lado_a_lado.addWidget(campos, stretch=1)
+        self.troca = QCheckBox("Trocar de perfil automaticamente se o provedor não responder")
+        self.troca.setChecked(config.troca_automatica)
+        coluna.addWidget(self.troca)
+        coluna.addWidget(
+            _apoio(
+                "Só naquele pedido, e antes de qualquer ferramenta rodar. A conversa vai para o "
+                "provedor do outro perfil; um modelo local nele funciona sem internet."
+            )
+        )
+        coluna.addStretch()
         abas = QTabWidget()
         abas.addTab(aba, "LLM")
         self.seguranca = AbaSeguranca(config)
@@ -425,6 +437,7 @@ class Configuracoes(QDialog):
             escala=self.aparencia.escala.currentData(),
             ocultar_gpu=not self.aparencia.mostrar_gpu.isChecked(),
             pastas_extras=self.seguranca.pastas.liberadas(),
+            troca_automatica=self.troca.isChecked(),
         )
         try:
             for nome, campos in self.campos.items():

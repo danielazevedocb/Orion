@@ -8,6 +8,7 @@ import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
+import openai
 import psutil
 from PySide6.QtCore import (
     QAbstractAnimation,
@@ -40,13 +41,22 @@ from app import config as configuracao
 from app import rede, tema
 from app.avisos import Cartao
 from app.cabeca import Cabeca
-from app.config import NOMES_DE_PERFIL, eh_local
+from app.config import NOMES_DE_PERFIL, eh_local, host
 from app.configuracoes import Configuracoes
 from app.confirmacao import Confirmacao
 from app.filtro import Achados, frase, ocultar, resumir
 from app.historico import Historico
 from app.linha_do_tempo import LinhaDoTempo
-from app.llm import conversar, criar_cliente, tempo_de_espera, tipo_de_erro, traduzir_erro
+from app.llm import (
+    SemChave,
+    UrlInvalida,
+    conversar,
+    criar_cliente,
+    provedor_fora,
+    tempo_de_espera,
+    tipo_de_erro,
+    traduzir_erro,
+)
 from app.metricas import Monitor
 from app.notificacoes import Notificacoes
 from app.paineis import (
@@ -106,6 +116,8 @@ class Pedido(QThread):
     terminou_ferramenta = Signal(bool, str)
     ocultou = Signal(object)  # achados do filtro
     pediu_confirmacao = Signal(object)  # Pergunta
+    tentou_de_novo = Signal(str, int)  # tipo do erro e segundos até a nova tentativa
+    trocou_de_perfil = Signal(str, str)  # perfil que vai responder e tipo do erro do outro
 
     def __init__(self, tarefa: Callable[["Pedido"], tuple[bool, str]], parent: QWidget) -> None:
         super().__init__(parent)
@@ -176,6 +188,7 @@ class Janela(QWidget):
         self.offline = False
         self._sondagem: rede.Sondagem | None = None
         self._espera = 0
+        self._resposta_sem_internet = False  # um modelo local respondeu no lugar do provedor
         self.config = configuracao.carregar()
         self.contexto = Contexto(self.config.modo_confirmacao)
 
@@ -535,23 +548,60 @@ class Janela(QWidget):
     def _perguntar_ao_modelo(self) -> None:
         historico, perfil = self.historico.para_llm(), self.config.perfil_ativo
         perfis = tuple(self.config.perfis.values())
+        outro = self.config.perfis[self._outro_perfil()]
+        # Dois perfis iguais falhariam juntos.
+        trocar = self.config.troca_automatica and (outro.url, outro.modelo) != (
+            perfil.url,
+            perfil.modelo,
+        )
 
         def tarefa(pedido: Pedido) -> tuple[bool, str]:
-            resposta = conversar(
-                criar_cliente(perfil),
-                historico,
-                perfil=perfil,
-                registro=self.registro,
-                contexto=self.contexto,
-                confirmar=pedido.confirmar,
-                ao_usar_ferramenta=pedido.usou_ferramenta.emit,
-                ao_terminar_ferramenta=pedido.terminou_ferramenta.emit,
-                ao_ocultar=pedido.ocultou.emit,
-                conhecidos=tuple(chave for p in perfis if (chave := obter_chave(p)[0])),
-                ao_receber_texto=pedido.recebeu.emit,
-                cancelado=pedido.isInterruptionRequested,
-            )
-            return True, resposta
+            agiu = False  # já houve texto ou ferramenta: refazer duplicaria a ação
+
+            def usar_ferramenta(nome: str, argumentos: str) -> None:
+                nonlocal agiu
+                agiu = True
+                pedido.usou_ferramenta.emit(nome, argumentos)
+
+            def receber(pedaco: str) -> None:
+                nonlocal agiu
+                agiu = True
+                pedido.recebeu.emit(pedaco)
+
+            def perguntar(cliente, escolhido) -> str:
+                return conversar(
+                    cliente,
+                    historico,
+                    perfil=escolhido,
+                    registro=self.registro,
+                    contexto=self.contexto,
+                    confirmar=pedido.confirmar,
+                    ao_usar_ferramenta=usar_ferramenta,
+                    ao_terminar_ferramenta=pedido.terminou_ferramenta.emit,
+                    ao_ocultar=pedido.ocultou.emit,
+                    conhecidos=tuple(chave for p in perfis if (chave := obter_chave(p)[0])),
+                    ao_receber_texto=receber,
+                    cancelado=pedido.isInterruptionRequested,
+                    ao_tentar_de_novo=pedido.tentou_de_novo.emit,
+                )
+
+            try:
+                return True, perguntar(criar_cliente(perfil), perfil)
+            except openai.APIError as erro:
+                if not trocar or agiu or not provedor_fora(erro):
+                    raise
+                # Sem conexão, o outro perfil no mesmo servidor falharia do mesmo jeito.
+                mesmo_servidor = host(outro.url) == host(perfil.url)
+                if tipo_de_erro(erro) == "offline" and mesmo_servidor:
+                    raise
+                if pedido.isInterruptionRequested():
+                    raise
+                try:
+                    reserva = criar_cliente(outro)
+                except (SemChave, UrlInvalida):
+                    raise erro from None
+                pedido.trocou_de_perfil.emit(outro.nome, tipo_de_erro(erro))
+                return True, perguntar(reserva, outro)
 
         self.linha_do_tempo.adicionar("pensando")
         self._iniciar(Pedido(tarefa, self))
@@ -560,6 +610,7 @@ class Janela(QWidget):
         self._definir_estado("pensando")
         self._parcial = ""
         self._falha_avisada = False
+        self._resposta_sem_internet = False
         self._pedido = pedido
         self._ocupar(True)
         pedido.recebeu.connect(self._ao_receber)
@@ -567,6 +618,8 @@ class Janela(QWidget):
         pedido.terminou_ferramenta.connect(self._ao_terminar_ferramenta)
         pedido.ocultou.connect(self._ao_ocultar)
         pedido.pediu_confirmacao.connect(self._ao_pedir_confirmacao)
+        pedido.tentou_de_novo.connect(self._ao_tentar_de_novo)
+        pedido.trocou_de_perfil.connect(self._ao_trocar_de_perfil)
         # Métodos (e não lambdas) garantem a execução na thread da janela.
         pedido.respondeu.connect(self._ao_responder)
         pedido.falhou.connect(self._ao_falhar)
@@ -711,10 +764,33 @@ class Janela(QWidget):
         self._definir_estado("pensando")
         pedido.responder(autorizado, lembrar)
 
+    @Slot(str, int)
+    def _ao_tentar_de_novo(self, tipo: str, espera: int) -> None:
+        # O aviso sai já na primeira falha, sem esperar as tentativas acabarem (RF-11).
+        if tipo == "offline" and not eh_local(self.config.perfil_ativo.url):
+            self.definir_offline(True)
+        self.notificacoes.adicionar(
+            "aviso", f"O provedor não respondeu. Nova tentativa em {espera} s."
+        )
+
+    @Slot(str, str)
+    def _ao_trocar_de_perfil(self, nome: str, tipo: str) -> None:
+        """Vale só para este pedido: o perfil escolhido pelo usuário continua o mesmo."""
+        local = eh_local(self.config.perfis[nome].url)
+        if tipo == "offline" and local and not eh_local(self.config.perfil_ativo.url):
+            self.definir_offline(True)  # o modelo local responder não traz a internet de volta
+            self._resposta_sem_internet = True
+        rotulo = NOMES_DE_PERFIL[nome]
+        texto = f"Sem resposta. Este pedido vai para o perfil {rotulo}."
+        self.notificacoes.adicionar("aviso", texto)
+        self.linha_do_tempo.concluir("falha", texto, "sem resposta")
+        self.linha_do_tempo.adicionar(f"pensando (perfil {rotulo})")
+
     @Slot(str)
     def _ao_responder(self, resposta: str) -> None:
         if not self._pedido.comando:
-            self.definir_offline(False)
+            if not self._resposta_sem_internet:
+                self.definir_offline(False)
             self.linha_do_tempo.concluir("ok", ocultar(resposta)[:LIMITE_DO_DETALHE], "resposta")
         self._concluir(resposta, "ocioso", self._pedido.enviar_resposta)
 

@@ -44,6 +44,7 @@ class Config:
     escala: int = 100
     ocultar_gpu: bool = False
     pastas_extras: tuple[str, ...] = ()  # liberadas além de Documentos\Orion
+    troca_automatica: bool = False  # provedor fora do ar: o outro perfil responde o pedido
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -119,6 +120,8 @@ def de_dados(dados: dict) -> Config:
         config.escala = dados["escala"]
     if type(dados.get("ocultar_gpu")) is bool:
         config.ocultar_gpu = dados["ocultar_gpu"]
+    if type(dados.get("troca_automatica")) is bool:
+        config.troca_automatica = dados["troca_automatica"]
     if isinstance(dados.get("pastas_extras"), list):
         config.pastas_extras = tuple(p for p in dados["pastas_extras"] if _pasta_local(p))
     return config
@@ -133,6 +136,7 @@ def para_dados(config: Config) -> dict:
         "escala": config.escala,
         "ocultar_gpu": config.ocultar_gpu,
         "pastas_extras": list(config.pastas_extras),
+        "troca_automatica": config.troca_automatica,
         "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},
     }
 
