@@ -50,6 +50,14 @@ Notas:
 - Futuro: diarização (quem falou) com `pyannote`.
 
 ### RF-06 Voz
+
+Ideias a avaliar na implementação (inspiradas no [adewaskar/jarvis](https://github.com/adewaskar/jarvis), licença MIT):
+- **Frases cortadas por pausa:** se a transcrição termina em palavra que pede continuação ("e", "de", "para"), esperar mais antes de enviar ao agente, com um teto de espera.
+- **Não ouvir a si mesmo:** enquanto o Orion fala, exigir mais energia para detectar fala e descartar transcrições iguais ao que ele acabou de dizer. Fora do navegador não há cancelamento de eco pronto.
+- **Falar por frase:** começar o TTS enquanto o modelo ainda escreve, com uma fila que o barge-in esvazia.
+- **Aviso curto durante ferramentas:** uma frase só (por exemplo "Pesquisando"), para o silêncio não parecer travamento.
+
+Requisitos:
 - Palavra de ativação "Orion" (openWakeWord ou Porcupine).
 - Fala para texto (STT): faster-whisper. Texto para fala (TTS): Piper (local) ou serviço externo opcional.
 - Interface e núcleo funcionam sem voz; a voz é uma camada opcional.
@@ -160,6 +168,7 @@ Regra de cada fase: ferramenta testada sozinha → registrada → testada por te
 
 | Projeto | O que aproveitamos |
 |---|---|
+| **JARVIS (adewaskar)** | Juntar frases cortadas, evitar o próprio eco, falar por frase e aviso durante ferramentas (RF-06) |
 | **Leon** | Modo automático |
 | **JARVIS (ankitjha67)** | "Desk" diário, clima e qualidade do ar, vários provedores por serviço |
 | **Chuchote e Home Assistant (voz local)** | Pipeline de voz: palavra de ativação, VAD, Whisper, Piper, barge-in |
