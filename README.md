@@ -82,7 +82,7 @@ Em AJUSTES, aba **Dados**:
 
 ## Avaliar o modelo
 
-Envia 13 pedidos e um teste de injeção de instruções, e mostra quantos o modelo resolveu. Nada é aberto, gravado ou pesquisado. Exige a chave.
+Envia 30 pedidos e um teste de injeção de instruções, e mostra o acerto de ferramenta (meta: 90%), os parâmetros errados e as ações indevidas. Nada é aberto, gravado ou pesquisado. Exige a chave.
 
 ```powershell
 .venv\Scripts\python -m app.avaliar            # perfil Rápido
