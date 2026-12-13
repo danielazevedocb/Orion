@@ -1,4 +1,4 @@
-"""Janela de configurações: abas LLM, Segurança e Aparência."""
+"""Janela de configurações: abas LLM, Segurança, Aparência, Uso e Dados."""
 
 import logging
 import os
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QFrame,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QInputDialog,
@@ -33,10 +34,11 @@ from PySide6.QtWidgets import (
 )
 
 from app import config as configuracao
-from app import dados, registros, segredos
+from app import dados, registros, segredos, uso
 from app.config import (
     ESCALAS,
     NOMES_DE_PERFIL,
+    ORCAMENTO_MAXIMO,
     QUADROS,
     RETENCAO_MAXIMA,
     SUGESTOES_DE_MODELO,
@@ -440,6 +442,70 @@ class AbaAparencia(QWidget):
         layout.addStretch()
 
 
+def _milhares(numero: int) -> str:
+    return f"{numero:,}".replace(",", ".")
+
+
+class AbaUso(QWidget):
+    """Contagem de pedidos e tokens (RF-12) e o orçamento mensal."""
+
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        consumo = QGroupBox("Consumo")
+        coluna = QVBoxLayout(consumo)
+        grade = QGridLayout()
+        titulos = ("Período", "Perfil", "Pedidos", "Tokens enviados", "Tokens recebidos")
+        for indice, titulo in enumerate(titulos):
+            grade.addWidget(_apoio(titulo), 0, indice)
+        linha, estimados = 1, False
+        for periodo, contar in (("Hoje", uso.do_dia), ("Este mês", uso.do_mes)):
+            for nome, rotulo in NOMES_DE_PERFIL.items():
+                contagem = contar(nome)
+                estimados = estimados or contagem.estimados > 0
+                marca = " *" if contagem.estimados else ""
+                celulas = (
+                    periodo,
+                    rotulo,
+                    _milhares(contagem.pedidos),
+                    _milhares(contagem.entrada) + marca,
+                    _milhares(contagem.saida) + marca,
+                )
+                for indice, texto in enumerate(celulas):
+                    grade.addWidget(QLabel(texto), linha, indice)
+                linha += 1
+        coluna.addLayout(grade)
+        if estimados:
+            coluna.addWidget(_apoio("* Parte é estimativa: o provedor não informou os tokens."))
+        coluna.addWidget(_apoio("Testes de conexão não entram na contagem."))
+
+        orcamento = QGroupBox("Orçamento mensal")
+        formulario = QFormLayout(orcamento)
+        self.limite = QSpinBox()
+        self.limite.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.limite.setRange(0, ORCAMENTO_MAXIMO)
+        self.limite.setGroupSeparatorShown(True)
+        self.limite.setSuffix(" tokens")
+        self.limite.setSpecialValueText("sem orçamento")
+        self.limite.setValue(config.orcamento_mensal)
+        formulario.addRow("Limite por mês", self.limite)
+        self.bloquear = QCheckBox("Bloquear o modo AGENTE ao atingir 100%")
+        self.bloquear.setChecked(config.bloquear_no_orcamento)
+        formulario.addRow(self.bloquear)
+        usado = _milhares(uso.gasto_do_mes())
+        formulario.addRow(
+            _apoio(
+                f"Usado no orçamento este mês: {usado} tokens. Há um aviso aos 80%. Modelos "
+                "neste computador não contam nem são bloqueados. O bloqueio vale para o pedido "
+                "seguinte: o que já começou termina."
+            )
+        )
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(consumo)
+        layout.addWidget(orcamento)
+        layout.addStretch()
+
+
 class AbaDados(QWidget):
     def __init__(self) -> None:
         super().__init__()
@@ -462,7 +528,9 @@ class AbaDados(QWidget):
 
         tudo = QGroupBox("Meus dados")
         caixa = QVBoxLayout(tudo)
-        caixa.addWidget(_apoio("Apaga configurações, chaves, logs e a conversa deste computador."))
+        caixa.addWidget(
+            _apoio("Apaga configurações, chaves, logs, contagem de uso e a conversa daqui.")
+        )
         self.botao_apagar = QPushButton("APAGAR TODOS OS MEUS DADOS…")
         self.botao_apagar.setAutoDefault(False)
         caixa.addWidget(self.botao_apagar, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -510,6 +578,8 @@ class Configuracoes(QDialog):
         abas.addTab(rolagem, "Segurança")
         self.aparencia = AbaAparencia(config)
         abas.addTab(self.aparencia, "Aparência")
+        self.uso = AbaUso(config)
+        abas.addTab(self.uso, "Uso")
         self.dados = AbaDados()
         self.dados.botao_exportar.clicked.connect(self._escolher_destino)
         self.dados.botao_importar.clicked.connect(self._escolher_arquivo)
@@ -552,6 +622,8 @@ class Configuracoes(QDialog):
             pastas_extras=self.seguranca.pastas.liberadas(),
             programas_extras=self.seguranca.programas.liberados(),
             troca_automatica=self.troca.isChecked(),
+            orcamento_mensal=self.uso.limite.value(),
+            bloquear_no_orcamento=self.uso.bloquear.isChecked(),
         )
         try:
             for nome, campos in self.campos.items():
@@ -624,7 +696,7 @@ class Configuracoes(QDialog):
             self,
             "Apagar todos os meus dados",
             "Apagar todos os meus dados e fechar o Orion? Não dá para desfazer.",
-            "Serão apagados: configurações, chaves salvas, logs e a conversa.\n"
+            "Serão apagados: configurações, chaves salvas, logs, contagem de uso e a conversa.\n"
             f"Continuam no computador: os arquivos em {arquivos.raiz()} e nas outras pastas, "
             "arquivos que você exportou e o arquivo .env, se existir.",
             "Apagar tudo",

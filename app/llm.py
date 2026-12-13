@@ -1,5 +1,6 @@
 """Loop de tool calling, com streaming, para provedores compatíveis com a API da OpenAI."""
 
+import json
 import logging
 import math
 import re
@@ -11,10 +12,11 @@ import openai
 from dotenv import load_dotenv
 from openai import OpenAI
 
-from app.config import Perfil, eh_local, eh_nvidia, erro_na_url
+from app.config import Perfil, eh_local, eh_nvidia, erro_na_url, host
 from app.filtro import Achados, ocultar
 from app.segredos import obter_chave
 from app.skills import Confirmar, Contexto, Registro, negar
+from app.uso import estimar_tokens
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +42,10 @@ RESUMIR = (
     "como estão. Devolva apenas o resumo."
 )
 LIMITE_A_RESUMIR = 36_000  # caracteres; acima disso ficam só os mais recentes
+# Provedores que informam os tokens no fim do streaming; nos demais eles são estimados.
+HOSTS_COM_CONTAGEM = {"integrate.api.nvidia.com", "api.openai.com"}
+# (perfil que respondeu, tokens enviados, tokens recebidos, se são estimativa)
+AoConsumir = Callable[[Perfil, int, int, bool], None]
 SEM_FERRAMENTAS = (
     " Você não consegue abrir programas, acessar arquivos, pesquisar na web nem agir no "
     "computador; diga isso se pedirem."
@@ -170,6 +176,23 @@ def _parametros(perfil: Perfil, limite: int) -> dict:
     return parametros
 
 
+def _pedir_contagem(perfil: Perfil) -> dict:
+    """Só vale no streaming; um servidor que não conhece o campo recusaria o pedido."""
+    if host(perfil.url) not in HOSTS_COM_CONTAGEM:
+        return {}
+    return {"stream_options": {"include_usage": True}}
+
+
+def _consumo(uso: object, enviado: object, recebido: str) -> tuple[int, int, bool]:
+    """Tokens do pedido: os informados pelo provedor ou, na falta deles, uma estimativa."""
+    entrada = getattr(uso, "prompt_tokens", None)
+    saida = getattr(uso, "completion_tokens", None)
+    if isinstance(entrada, int) and isinstance(saida, int):
+        return max(entrada, 0), max(saida, 0), False
+    texto = json.dumps(enviado, ensure_ascii=False, default=str)
+    return estimar_tokens(texto), estimar_tokens(recebido) if recebido else 0, True
+
+
 def _sem_segredos(mensagem: dict, achados: Achados, conhecidos: tuple[str, ...]) -> dict:
     """Cópia mascarada: a conversa original continua intacta na tela."""
     if mensagem["role"] == "system" or not mensagem.get("content"):
@@ -228,6 +251,7 @@ def resumir_conversa(
     antigas: list[dict],
     conhecidos: tuple[str, ...] = (),
     cancelado: Callable[[], bool] = lambda: False,
+    ao_consumir: AoConsumir | None = None,
 ) -> str:
     """Junta as mensagens antigas ao resumo anterior. Vazio se cancelado ou sem texto."""
     autores = {"user": "Usuário", "assistant": "Orion"}
@@ -238,13 +262,22 @@ def resumir_conversa(
     mensagens = [{"role": "system", "content": RESUMIR}, {"role": "user", "content": conversa}]
     filtro, texto = FiltroPensamento(), ""
     with cliente.chat.completions.create(
-        messages=mensagens, stream=True, **_parametros(perfil, 400)
+        messages=mensagens, stream=True, **_parametros(perfil, 400), **_pedir_contagem(perfil)
     ) as fluxo:
-        for parte in fluxo:
-            if cancelado():
-                return ""
-            if parte.choices:
-                texto += filtro.alimentar(parte.choices[0].delta.content or "")
+        uso, recebido = None, ""
+        try:
+            for parte in fluxo:
+                # A contagem vem num pedaço sem escolhas, no fim.
+                uso = getattr(parte, "usage", None) or uso
+                if cancelado():
+                    return ""
+                if parte.choices:
+                    conteudo = parte.choices[0].delta.content or ""
+                    recebido += conteudo
+                    texto += filtro.alimentar(conteudo)
+        finally:
+            if ao_consumir:
+                ao_consumir(perfil, *_consumo(uso, mensagens, recebido))
     return (texto + filtro.final()).strip()
 
 
@@ -263,6 +296,7 @@ def conversar(
     cancelado: Callable[[], bool] = lambda: False,
     ao_tentar_de_novo: Callable[[str, int], None] | None = None,
     dormir: Callable[[float], None] = time.sleep,
+    ao_consumir: AoConsumir | None = None,
 ) -> str:
     """Devolve a resposta final; os pedaços de texto são avisados enquanto chegam."""
     ferramentas = perfil.suporta_ferramentas
@@ -305,25 +339,36 @@ def conversar(
             recebido=recebido,
         ) -> None:
             with cliente.chat.completions.create(
-                messages=enviadas, stream=True, **parametros
+                messages=enviadas, stream=True, **parametros, **_pedir_contagem(perfil)
             ) as fluxo:
-                for parte in fluxo:
-                    if cancelado():
-                        return
-                    if not parte.choices:
-                        continue
-                    delta = parte.choices[0].delta
-                    if delta.content or delta.tool_calls:
-                        recebido.append(True)
-                    receber(filtro.alimentar(delta.content or ""))
-                    for chamada in delta.tool_calls or []:
-                        atual = chamadas.setdefault(
-                            chamada.index, {"id": "", "nome": "", "argumentos": ""}
-                        )
-                        atual["id"] = chamada.id or atual["id"]
-                        if chamada.function:
-                            atual["nome"] = chamada.function.name or atual["nome"]
-                            atual["argumentos"] += chamada.function.arguments or ""
+                uso, bruto = None, ""
+                # O provedor aceitou o pedido: ele conta, mesmo interrompido no meio.
+                try:
+                    for parte in fluxo:
+                        uso = getattr(parte, "usage", None) or uso
+                        if cancelado():
+                            return
+                        if not parte.choices:
+                            continue
+                        delta = parte.choices[0].delta
+                        if delta.content or delta.tool_calls:
+                            recebido.append(True)
+                        bruto += delta.content or ""
+                        receber(filtro.alimentar(delta.content or ""))
+                        for chamada in delta.tool_calls or []:
+                            atual = chamadas.setdefault(
+                                chamada.index, {"id": "", "nome": "", "argumentos": ""}
+                            )
+                            atual["id"] = chamada.id or atual["id"]
+                            if chamada.function:
+                                atual["nome"] = chamada.function.name or atual["nome"]
+                                pedaco = chamada.function.arguments or ""
+                                atual["argumentos"] += pedaco
+                                bruto += pedaco
+                finally:
+                    if ao_consumir:
+                        enviado = [enviadas, parametros.get("tools", [])]
+                        ao_consumir(perfil, *_consumo(uso, enviado, bruto))
 
         _com_tentativas(pedir, lambda r=recebido: bool(r), ao_tentar_de_novo, cancelado, dormir)
         if cancelado():

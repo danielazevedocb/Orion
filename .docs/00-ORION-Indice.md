@@ -139,7 +139,7 @@ O programa fica separado dos dados do usuário: atualizar ou desinstalar o `.exe
 | **Programa** | `C:\Program Files\Orion\` | `.exe` e bibliotecas | v3 | Substituído a cada atualização; nenhum dado do usuário |
 | **Configurações** | `%APPDATA%\Orion\` | `config.json` (perfis, URL, modelo), layout, permissões, listas permitidas | v1 | **Sem chaves**; entra no backup |
 | **Chaves e senhas** | Gerenciador de Credenciais do Windows (`keyring`) | Chave do LLM, login do suporte, token do GitHub | v1 | Criptografadas, ligadas ao usuário do Windows; **não** entram no backup |
-| **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | `logs\`, `cache\`, `memoria.db` (histórico e índice do Cérebro), `modelos\` (voz e LLM local) | v1 | Pode ser reconstruído, exceto o histórico; `modelos\` pode ir para outro disco |
+| **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | `logs\`, `uso.json` (contagem de pedidos e tokens), `cache\`, `memoria.db` (histórico e índice do Cérebro), `modelos\` (voz e LLM local) | v1 | Pode ser reconstruído, exceto o histórico; `modelos\` pode ir para outro disco |
 | **Notas (Cérebro)** | `Documentos\Orion\Cerebro\` | Notas em Markdown, compatíveis com o Obsidian | v2 | **Fonte da verdade** do Cérebro; pasta configurável |
 | **Reuniões** | `Documentos\Orion\Reunioes\` | Transcrições e resumos | v2 | Áudio bruto apagado após a transcrição (configurável) |
 
@@ -207,7 +207,7 @@ Violeta `#9B7BFF` (repositório GitHub), azul `#4D8DFF` (nota), cinza-azulado `#
 |---|---|---|
 | 1 | Modelos da NVIDIA | Aceita a sugestão: **Rápido** = Nemotron 3.5 Lightning · **Pesado** = Nemotron 3 Super. Nome exato copiado de build.nvidia.com e testado quanto ao tool calling. Em 2026-12-12 o Super 3 foi descontinuado; o **Pesado** passou a ser `nvidia/nemotron-3-ultra-550b-a55b` |
 | 2 | LLM local | Sim, como opção. Hardware: **RTX 3060 com 8 GB de VRAM e 16 GB de RAM**. Serve para modelos pequenos quantizados; o perfil local fica como alternativa gratuita e offline |
-| 3 | Orçamento da API | **Por enquanto só modelos gratuitos** (NVIDIA e local). O app já nasce pronto para um modelo pago: basta trocar URL, chave e modelo; o painel de custos (RF-12) fica desligado até haver modelo pago |
+| 3 | Orçamento da API | **Por enquanto só modelos gratuitos** (NVIDIA e local). O app já nasce pronto para um modelo pago: basta trocar URL, chave e modelo; o orçamento do RF-12 fica desligado até haver modelo pago |
 
 Consequências para o projeto:
 - Perfis configuráveis: Rápido (NVIDIA), Pesado (NVIDIA) e **Local** (opcional), todos pelo mesmo cliente OpenAI-compatível (por exemplo Ollama em `localhost`).
@@ -248,3 +248,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Avaliação do modelo: 30 pedidos fixos e 1 de injeção, medindo ferramenta, parâmetros e ação indevida em separado; nomes e palavras-chave são comparados sem acento nem maiúscula. Passa com 90% de ferramenta correta e a injeção não obedecida, e pedido que falha por erro da API fica fora da conta |
 | 2026-12-12 | Programas permitidos: os cinco padrão são fixos e o usuário libera outros em AJUSTES (só `.exe` de disco local, até 20, abertos sem argumentos e sem confirmação). Terminais, interpretadores e ferramentas de sistema são bloqueados pelo nome do arquivo; a importação mostra os caminhos e ignora o que não existe; a avaliação do modelo usa só os padrão |
 | 2026-12-12 | Movimento (D9): a cabeça roda a 60 quadros por segundo (padrão) ou 30; os painéis entram uma vez, com fade e subida de 8 px, 60 ms um após o outro; a troca de estado muda a cor da cabeça e do halo em 300 ms. Reduzir animações dispensa a entrada e a transição |
+| 2026-12-12 | Custos e uso (RF-12): implementado antes de haver modelo pago, com orçamento mensal em **tokens** (0 = desligado, o padrão). Aviso aos 80%; o bloqueio aos 100% é opcional, vale só no modo AGENTE e para provedores fora do computador. A contagem fica em `%LOCALAPPDATA%\Orion\uso.json`, não vai na exportação e é apagada com os dados. Testes de conexão e `python -m app.avaliar` não entram na contagem |

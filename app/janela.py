@@ -38,10 +38,10 @@ from PySide6.QtWidgets import (
 )
 
 from app import config as configuracao
-from app import rede, tema
+from app import rede, tema, uso
 from app.avisos import Cartao
 from app.cabeca import Cabeca
-from app.config import NOMES_DE_PERFIL, eh_local, host
+from app.config import NOMES_DE_PERFIL, Perfil, eh_local, host
 from app.configuracoes import Configuracoes
 from app.confirmacao import Confirmacao
 from app.filtro import Achados, frase, ocultar, resumir
@@ -121,6 +121,7 @@ class Pedido(QThread):
     tentou_de_novo = Signal(str, int)  # tipo do erro e segundos até a nova tentativa
     trocou_de_perfil = Signal(str, str)  # perfil que vai responder e tipo do erro do outro
     resumiu = Signal(str, object, str)  # resumo (vazio se falhou), mensagens cobertas, tipo do erro
+    consumiu = Signal(object, int, int, bool)  # perfil, tokens enviados e recebidos, estimativa
 
     def __init__(self, tarefa: Callable[["Pedido"], tuple[bool, str]], parent: QWidget) -> None:
         super().__init__(parent)
@@ -184,6 +185,7 @@ class Janela(QWidget):
         self._confirmacao: Confirmacao | None = None
         self.registro = Registro()
         self._parcial = ""
+        self._perfil_da_resposta = ""  # rótulo da resposta que está chegando
         self._achados: Achados = set()
         self._ferramenta = ""
         self._falha_avisada = False
@@ -551,16 +553,33 @@ class Janela(QWidget):
         else:
             self._perguntar_ao_modelo()
 
+    def _sem_orcamento(self, perfil: Perfil) -> bool:
+        """Só com o bloqueio ligado; um modelo neste computador não gasta orçamento."""
+        limite = self.config.orcamento_mensal
+        if not (self.config.bloquear_no_orcamento and limite) or eh_local(perfil.url):
+            return False
+        return uso.nivel(uso.gasto_do_mes(), limite) == 2
+
     def _perguntar_ao_modelo(self) -> None:
+        if self._sem_orcamento(self.config.perfil_ativo):
+            self.historico.mensagens[-1]["enviar"] = False
+            texto = (
+                "Orçamento de tokens do mês esgotado. Ajuste em AJUSTES, aba Uso, "
+                "ou use o modo COMANDO."
+            )
+            self.notificacoes.adicionar("erro", texto, "ajustes")
+            self._concluir(texto, "erro", False)
+            return
         historico, perfil = self.historico.para_llm(), self.config.perfil_ativo
         antigas, resumo = self.historico.a_resumir(), self.historico.resumo
         recentes = self.historico.depois_de(antigas)
         perfis = tuple(self.config.perfis.values())
         outro = self.config.perfis[self._outro_perfil()]
         # Dois perfis iguais falhariam juntos.
-        trocar = self.config.troca_automatica and (outro.url, outro.modelo) != (
-            perfil.url,
-            perfil.modelo,
+        trocar = (
+            self.config.troca_automatica
+            and (outro.url, outro.modelo) != (perfil.url, perfil.modelo)
+            and not self._sem_orcamento(outro)
         )
 
         def tarefa(pedido: Pedido) -> tuple[bool, str]:
@@ -593,6 +612,7 @@ class Janela(QWidget):
                     ao_receber_texto=receber,
                     cancelado=pedido.isInterruptionRequested,
                     ao_tentar_de_novo=pedido.tentou_de_novo.emit,
+                    ao_consumir=pedido.consumiu.emit,
                 )
 
             def resumir_antigas() -> None:
@@ -609,6 +629,7 @@ class Janela(QWidget):
                             antigas,
                             conhecidos,
                             pedido.isInterruptionRequested,
+                            pedido.consumiu.emit,
                         )
                     )
                 except (openai.APIError, SemChave, UrlInvalida) as erro:
@@ -649,6 +670,7 @@ class Janela(QWidget):
         self._parcial = ""
         self._falha_avisada = False
         self._resposta_sem_internet = False
+        self._perfil_da_resposta = "" if pedido.comando else self.config.ativo
         self._pedido = pedido
         self._ocupar(True)
         pedido.recebeu.connect(self._ao_receber)
@@ -659,6 +681,7 @@ class Janela(QWidget):
         pedido.tentou_de_novo.connect(self._ao_tentar_de_novo)
         pedido.trocou_de_perfil.connect(self._ao_trocar_de_perfil)
         pedido.resumiu.connect(self._ao_resumir)
+        pedido.consumiu.connect(self._ao_consumir)
         # Métodos (e não lambdas) garantem a execução na thread da janela.
         pedido.respondeu.connect(self._ao_responder)
         pedido.falhou.connect(self._ao_falhar)
@@ -737,7 +760,7 @@ class Janela(QWidget):
     @Slot(str)
     def _ao_receber(self, pedaco: str) -> None:
         self._parcial += pedaco
-        self.historico.mostrar_parcial(self._parcial)
+        self.historico.mostrar_parcial(self._parcial, self._perfil_da_resposta)
 
     @Slot(str, object)
     def _ao_usar_ferramenta(self, nome: str, argumentos: object) -> None:
@@ -819,11 +842,23 @@ class Janela(QWidget):
         if tipo == "offline" and local and not eh_local(self.config.perfil_ativo.url):
             self.definir_offline(True)  # o modelo local responder não traz a internet de volta
             self._resposta_sem_internet = True
+        self._perfil_da_resposta = nome
         rotulo = NOMES_DE_PERFIL[nome]
         texto = f"Sem resposta. Este pedido vai para o perfil {rotulo}."
         self.notificacoes.adicionar("aviso", texto)
         self.linha_do_tempo.concluir("falha", texto, "sem resposta")
         self.linha_do_tempo.adicionar(f"pensando (perfil {rotulo})")
+
+    @Slot(object, int, int, bool)
+    def _ao_consumir(self, perfil: Perfil, entrada: int, saida: int, estimado: bool) -> None:
+        uso.registrar(perfil.nome, entrada, saida, estimado, eh_local(perfil.url))
+        alcancado = uso.novo_aviso(self.config.orcamento_mensal)
+        if alcancado == 1:
+            self.notificacoes.adicionar(
+                "aviso", "80% do orçamento de tokens do mês já foi usado.", "ajustes"
+            )
+        elif alcancado == 2:
+            self.notificacoes.adicionar("erro", "Orçamento de tokens do mês esgotado.", "ajustes")
 
     @Slot(str, object, str)
     def _ao_resumir(self, texto: str, cobertas: list[dict], tipo: str) -> None:
@@ -844,7 +879,7 @@ class Janela(QWidget):
             if not self._resposta_sem_internet:
                 self.definir_offline(False)
             self.linha_do_tempo.concluir("ok", ocultar(resposta)[:LIMITE_DO_DETALHE], "resposta")
-        self._concluir(resposta, "ocioso", self._pedido.enviar_resposta)
+        self._concluir(resposta, "ocioso", self._pedido.enviar_resposta, self._perfil_da_resposta)
 
     @Slot(str, str, int)
     def _ao_falhar(self, mensagem: str, tipo: str = "", espera: int = 0) -> None:
@@ -857,7 +892,9 @@ class Janela(QWidget):
             self.definir_offline(True)
         self.linha_do_tempo.concluir("falha", ocultar(mensagem)[:LIMITE_DO_DETALHE], "falhou")
         if self._parcial:
-            self.historico.adicionar("assistant", self._parcial, enviar=False)
+            self.historico.adicionar(
+                "assistant", self._parcial, enviar=False, perfil=self._perfil_da_resposta
+            )
         if self._pedido is not None and self._pedido.comando:  # o pedido recusado sai do contexto
             for turno in reversed(self.historico.mensagens):
                 if turno["role"] == "user":
@@ -865,8 +902,8 @@ class Janela(QWidget):
                     break
         self._concluir(mensagem, "erro", False)
 
-    def _concluir(self, resposta: str, estado: str, enviar: bool = True) -> None:
-        self.historico.adicionar("assistant", resposta, enviar)
+    def _concluir(self, resposta: str, estado: str, enviar: bool = True, perfil: str = "") -> None:
+        self.historico.adicionar("assistant", resposta, enviar, perfil)
         self._definir_estado(estado)
 
     def _liberar(self) -> None:

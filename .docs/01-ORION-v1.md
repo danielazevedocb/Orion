@@ -99,6 +99,7 @@ Ferramentas novas só entram no app depois de ter o nível definido.
 - Contador de tokens e requisições por perfil, por dia e por mês.
 - Orçamento mensal configurável, com aviso aos 80% e bloqueio opcional ao atingir 100%.
 - Indicação de qual perfil respondeu cada mensagem.
+- O orçamento é em tokens, não em dinheiro (os modelos atuais são gratuitos e não há preço a informar); fica desligado por padrão.
 
 ### RF-13 Linha do tempo do agente
 - Cada pedido mostra os passos: *pensando → chamou ferramenta X (parâmetros) → resultado → resposta*.
@@ -163,7 +164,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 | 4 | Estrutura habilidade → ação → ferramenta; modos Comando direto e Agente; ferramentas: abrir apps, arquivos e busca na web | ✔ concluída, com confirmação para criar arquivos (antecipada da fase 5) |
 | 5 | Chave segura (`keyring`), níveis de permissão e modos de confirmação, filtro de segredos, logs e linha do tempo do agente | ✔ concluída: três modos de confirmação, filtro de segredos, log em arquivo e linha do tempo |
 
-Situação em 2026-12-12. O RF-09 está pronto: é possível ver, editar, apagar e limpar o histórico; acima de cerca de 3.000 tokens (estimados), a parte antiga vai ao LLM como um resumo gerado pelo perfil ativo, visível e editável no topo da lista; dados sensíveis são mascarados antes de ir ao LLM, e nada disso é gravado em disco. A lista de programas permitidos é editável em AJUSTES (D6): os cinco padrão são fixos e o usuário libera outros `.exe`. Do D9, estão prontos o limite de 30 ou 60 quadros (AJUSTES, aba Aparência), a entrada dos painéis em 250 ms e a transição de cor de 300 ms na cabeça. Do RF-11, estão prontas as novas tentativas com espera crescente (1 s e 2 s) e a troca automática de perfil, desligada por padrão: vale só para o pedido e só antes de haver texto ou ferramenta. O conjunto fixo da §4 tem 30 pedidos e 1 de injeção (`python -m app.avaliar`); em 2026-12-12, no perfil Rápido com `nvidia/nemotron-3.5-super-vl-120b-a12b`: 93% de ferramenta correta, 28 de 30 sem nenhum erro e a injeção não foi obedecida.
+Situação em 2026-12-12. O RF-12 está pronto: AJUSTES, aba Uso, mostra pedidos e tokens por perfil (hoje e no mês) e define o orçamento mensal em tokens, com aviso aos 80% e bloqueio opcional do modo AGENTE aos 100%; cada resposta mostra o perfil que a deu. O RF-09 está pronto: é possível ver, editar, apagar e limpar o histórico; acima de cerca de 3.000 tokens (estimados), a parte antiga vai ao LLM como um resumo gerado pelo perfil ativo, visível e editável no topo da lista; dados sensíveis são mascarados antes de ir ao LLM, e nada disso é gravado em disco. A lista de programas permitidos é editável em AJUSTES (D6): os cinco padrão são fixos e o usuário libera outros `.exe`. Do D9, estão prontos o limite de 30 ou 60 quadros (AJUSTES, aba Aparência), a entrada dos painéis em 250 ms e a transição de cor de 300 ms na cabeça. Do RF-11, estão prontas as novas tentativas com espera crescente (1 s e 2 s) e a troca automática de perfil, desligada por padrão: vale só para o pedido e só antes de haver texto ou ferramenta. O conjunto fixo da §4 tem 30 pedidos e 1 de injeção (`python -m app.avaliar`); em 2026-12-12, no perfil Rápido com `nvidia/nemotron-3.5-super-vl-120b-a12b`: 93% de ferramenta correta, 28 de 30 sem nenhum erro e a injeção não foi obedecida.
 
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
@@ -305,13 +306,14 @@ Barras finas (4 px), fundo `accent-dim` a 30%, preenchimento `accent`; passam pa
 
 ## D6. Tela de Configurações (v1)
 Janela modal no mesmo estilo (painel de vidro, cantos decorativos).
-- Abas: **LLM** · **Segurança** · **Aparência** · **Dados**. *(As abas Voz e Integrações chegam na [v2](02-ORION-v2.md#d-integracoes).)*
+- Abas: **LLM** · **Segurança** · **Aparência** · **Uso** · **Dados**. *(As abas Voz e Integrações chegam na [v2](02-ORION-v2.md#d-integracoes).)*
 - **LLM:** perfis Rápido e Pesado, cada um com provedor/URL, chave (oculta), modelo, `suporta ferramentas`, **Testar conexão** e **Remover chave**. Abaixo, a opção de trocar de perfil automaticamente quando o provedor não responde.
 - **Segurança:** modo de confirmação (**Rigoroso · Equilibrado · Mínimo**) com texto explicando cada um e aviso de que ações irreversíveis sempre pedem confirmação; listas permitidas (pastas e programas); retenção dos logs.
 - **Aparência:** reduzir animações, escala da interface.
-- **Dados** (quarta aba): **Exportar** e **Importar** (sem chaves) e **Apagar todos os meus dados**.
+- **Uso:** pedidos e tokens por perfil (hoje e no mês), orçamento mensal em tokens e bloqueio ao atingir 100%.
+- **Dados** (quinta aba): **Exportar** e **Importar** (sem chaves) e **Apagar todos os meus dados**.
   - Importar mostra antes os provedores, o modo de confirmação e as pastas; pastas que não valem no computador ficam de fora.
-  - Apagar remove configurações, chaves, logs e a conversa, e fecha o app; os arquivos do usuário ficam.
+  - Apagar remove configurações, chaves, logs, contagem de uso e a conversa, e fecha o app; os arquivos do usuário ficam.
 - Rodapé: **SALVAR** e **FECHAR**.
 
 ## D7. Primeira execução (boas-vindas)
@@ -392,7 +394,7 @@ QPushButton:hover { background: rgba(12, 36, 56, 0.82); border-color: #2DD9FF; }
 - [x] Painéis de Hora, Sistema, GPU, Agentes, Linha do tempo e Notificações
 - [x] Barra de chat inferior com botão Enviar
 - [x] Cartão de confirmação com nível e selo de segredos ocultados
-- [x] Tela de configurações (LLM, Segurança, Aparência, Dados), com exportar e importar
+- [x] Tela de configurações (LLM, Segurança, Aparência, Uso, Dados), com exportar e importar
 - [x] Assistente de primeira execução (4 passos)
 - [x] Estados vazios e de erro em todos os painéis
 - [x] Animação pausa em segundo plano; opção de reduzir animações

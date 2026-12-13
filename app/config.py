@@ -25,6 +25,7 @@ RETENCAO_PADRAO = 30  # dias de log
 RETENCAO_MAXIMA = 365
 ESCALAS = (90, 100, 110, 125)  # % do tamanho da interface
 QUADROS = (60, 30)  # por segundo, com a janela em primeiro plano
+ORCAMENTO_MAXIMO = 2_000_000_000  # tokens por mês; cabe no campo numérico da tela
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,8 @@ class Config:
     pastas_extras: tuple[str, ...] = ()  # liberadas além de Documentos\Orion
     programas_extras: tuple[tuple[str, str], ...] = ()  # (nome, caminho do .exe)
     troca_automatica: bool = False  # provedor fora do ar: o outro perfil responde o pedido
+    orcamento_mensal: int = 0  # tokens por mês; 0 = sem orçamento
+    bloquear_no_orcamento: bool = False
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -127,6 +130,11 @@ def de_dados(dados: dict) -> Config:
         config.ocultar_gpu = dados["ocultar_gpu"]
     if type(dados.get("troca_automatica")) is bool:
         config.troca_automatica = dados["troca_automatica"]
+    orcamento = dados.get("orcamento_mensal")
+    if type(orcamento) is int and 0 <= orcamento <= ORCAMENTO_MAXIMO:
+        config.orcamento_mensal = orcamento
+    if type(dados.get("bloquear_no_orcamento")) is bool:
+        config.bloquear_no_orcamento = dados["bloquear_no_orcamento"]
     if isinstance(dados.get("pastas_extras"), list):
         config.pastas_extras = tuple(p for p in dados["pastas_extras"] if _pasta_local(p))
     if isinstance(dados.get("programas_extras"), dict):
@@ -150,6 +158,8 @@ def para_dados(config: Config) -> dict:
         "pastas_extras": list(config.pastas_extras),
         "programas_extras": dict(config.programas_extras),
         "troca_automatica": config.troca_automatica,
+        "orcamento_mensal": config.orcamento_mensal,
+        "bloquear_no_orcamento": config.bloquear_no_orcamento,
         "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},
     }
 

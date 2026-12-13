@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from app import config as configuracao
-from app import registros, segredos
+from app import registros, segredos, uso
 from app.config import NOMES_DE_PERFIL, Config, erro_na_url, host
 from app.filtro import ocultar
 from app.permissoes import MODOS
@@ -108,6 +108,12 @@ def resumir(novo: Config, recusadas: list[str]) -> str:
     if novo.troca_automatica:
         linhas.append("Troca automática: ligada (um perfil responde pelo outro se ele falhar)")
     linhas.append(f"Confirmação: {MODOS[novo.modo_confirmacao][0]}")
+    if novo.orcamento_mensal:
+        tokens = f"{novo.orcamento_mensal:,}".replace(",", ".")
+        bloqueio = "com bloqueio" if novo.bloquear_no_orcamento else "só aviso"
+        linhas.append(f"Orçamento mensal: {tokens} tokens ({bloqueio})")
+    else:
+        linhas.append("Orçamento mensal: nenhum")
     linhas.append(f"Pastas liberadas: {', '.join(novo.pastas_extras) or 'nenhuma'}")
     programas = [f"{nome} ({caminho})" for nome, caminho in novo.programas_extras]
     linhas.append(f"Programas liberados: {', '.join(programas) or 'só os padrão'}")
@@ -130,6 +136,7 @@ def apagar_tudo(config: Config) -> list[str]:
     alvos = {
         "logs": list(registros.pasta().glob(f"{registros.ARQUIVO}*")),
         "configurações": [configuracao.caminho(), *pasta_dos_ajustes.glob("*.tmp")],
+        "contagem de uso": [uso.caminho(), *uso.caminho().parent.glob("*.tmp")],
     }
     for nome, caminhos in alvos.items():
         try:

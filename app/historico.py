@@ -17,7 +17,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from app.config import NOMES_DE_PERFIL
 from app.paineis import PainelVidro
+from app.uso import estimar_tokens
 
 # Só a conversa: instruções, ferramentas e a resposta ficam fora. Conservador por causa dos
 # modelos locais, que costumam ter janela pequena.
@@ -28,9 +30,10 @@ ALTURA_ABERTO = 130
 AUTORES = {"user": "Você", "assistant": "Orion"}
 
 
-def estimar_tokens(texto: str) -> int:
-    """Aproximação por excesso: cada modelo conta de um jeito, e o português rende menos."""
-    return len(texto) // 3 + 4  # 4 pela moldura da mensagem
+def _autor(papel: str, perfil: str) -> str:
+    """'Orion (Pesado)' quando se sabe qual perfil respondeu."""
+    rotulo = NOMES_DE_PERFIL.get(perfil)
+    return f"{AUTORES[papel]} ({rotulo})" if rotulo else AUTORES[papel]
 
 
 def mensagem_de_resumo(resumo: str) -> dict:
@@ -110,9 +113,9 @@ class Historico(PainelVidro):
     def animar(self, ligado: bool) -> None:
         self._animacao.setDuration(200 if ligado else 0)
 
-    def adicionar(self, papel: str, texto: str, enviar: bool = True) -> None:
+    def adicionar(self, papel: str, texto: str, enviar: bool = True, perfil: str = "") -> None:
         """Com enviar=False a mensagem aparece, mas não vai ao modelo (avisos e comandos)."""
-        self.mensagens.append({"role": papel, "content": texto, "enviar": enviar})
+        self.mensagens.append({"role": papel, "content": texto, "enviar": enviar, "perfil": perfil})
         self._redesenhar(len(self.mensagens) - 1)
         self.alternar.setChecked(True)
 
@@ -159,13 +162,13 @@ class Historico(PainelVidro):
         if validas[: len(self._resumidas)] != self._resumidas:
             self.resumo, self._resumidas = "", []
 
-    def mostrar_parcial(self, texto: str) -> None:
+    def mostrar_parcial(self, texto: str, perfil: str = "") -> None:
         """Resposta que ainda está chegando; só entra na lista de mensagens ao terminar."""
         if self._parcial is None:
             self._parcial = QListWidgetItem()
             self.lista.addItem(self._parcial)
             self.alternar.setChecked(True)
-        self._parcial.setText(f"{AUTORES['assistant']}: {texto}")
+        self._parcial.setText(f"{_autor('assistant', perfil)}: {texto}")
         self.lista.scrollToBottom()
 
     def editar(self, indice: int, texto: str) -> None:
@@ -206,7 +209,9 @@ class Historico(PainelVidro):
         self._parcial = None
         if self.resumo:
             self.lista.addItem(f"Resumo do começo: {self.resumo}")
-        self.lista.addItems([f"{AUTORES[m['role']]}: {m['content']}" for m in self.mensagens])
+        self.lista.addItems(
+            [f"{_autor(m['role'], m['perfil'])}: {m['content']}" for m in self.mensagens]
+        )
         # -1 com resumo seleciona o próprio resumo.
         self.lista.setCurrentRow(selecionada + bool(self.resumo))
         self.lista.scrollToBottom()

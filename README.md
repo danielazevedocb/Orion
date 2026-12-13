@@ -75,12 +75,16 @@ Se o provedor não responder, o Orion tenta de novo duas vezes (após 1 s e 2 s)
 
 Para desenvolvimento, `NVIDIA_API_KEY` no arquivo `.env` (copie de `.env.example`) vale quando não há chave salva. Esse arquivo guarda a chave em texto puro: não o compartilhe.
 
+## Uso e orçamento
+
+Em AJUSTES, aba **Uso**: pedidos e tokens por perfil (hoje e no mês) e um orçamento mensal em tokens, desligado por padrão. Há um aviso aos 80% e, se você marcar, o modo AGENTE é bloqueado aos 100%; o modo COMANDO e os modelos neste computador continuam. Quando o provedor não informa os tokens, o valor é estimado. Testes de conexão e a avaliação (`python -m app.avaliar`) não entram na contagem. Cada resposta mostra o perfil que a deu.
+
 ## Seus dados
 
 Em AJUSTES, aba **Dados**:
 
 - **Exportar** grava num arquivo `.json` o que está salvo, sem as chaves. **Importar** mostra o que vai mudar antes de aplicar; as chaves são digitadas de novo.
-- **Apagar todos os meus dados** remove configurações, chaves, logs e a conversa, e fecha o Orion. Os arquivos em `Documentos\Orion` e nas pastas liberadas, os arquivos exportados e o `.env` ficam.
+- **Apagar todos os meus dados** remove configurações, chaves, logs, contagem de uso e a conversa, e fecha o Orion. Os arquivos em `Documentos\Orion` e nas pastas liberadas, os arquivos exportados e o `.env` ficam.
 
 ## Avaliar o modelo
 
