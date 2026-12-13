@@ -7,7 +7,7 @@ import pytest
 from keyring.backend import KeyringBackend
 from keyring.errors import PasswordDeleteError
 
-from app import janela
+from app import janela, rede
 from app.metricas import Gpu, Metricas
 from app.tools import arquivos
 
@@ -51,6 +51,7 @@ def cofre(monkeypatch, tmp_path):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     monkeypatch.setattr(janela, "Monitor", MonitorFalso)
+    monkeypatch.setattr(rede, "informacao", lambda: None)
     monkeypatch.setattr(arquivos, "_documentos", lambda: tmp_path / "Documentos")
     yield falso
     keyring.set_keyring(original)

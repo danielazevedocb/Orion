@@ -1,12 +1,22 @@
 """Painéis de vidro das colunas laterais."""
 
-from PySide6.QtCore import QDateTime, QEasingCurve, QLocale, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import (
+    QDateTime,
+    QEasingCurve,
+    QLocale,
+    QRectF,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QFrame,
     QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -133,9 +143,13 @@ class Medida(QWidget):
         nome.setObjectName("apoio")
         self.valor = QLabel(SEM_VALOR)
         self.valor.setObjectName("valorGrande")
+        # Na mesma linha do traço, para o painel não crescer.
+        self.legenda = QLabel("sem dados")
+        self.legenda.setObjectName("apoio")
         linha = QHBoxLayout()
         linha.addWidget(nome, alignment=Qt.AlignmentFlag.AlignBottom)
         linha.addStretch()
+        linha.addWidget(self.legenda, alignment=Qt.AlignmentFlag.AlignBottom)
         linha.addWidget(self.valor)
         self.barra = Barra(animar)
         layout = QVBoxLayout(self)
@@ -148,8 +162,9 @@ class Medida(QWidget):
     def definir(self, percentual: float | None) -> None:
         texto = SEM_VALOR if percentual is None else f"{_numero(percentual)}%"
         self.valor.setText(texto)
+        self.legenda.setVisible(percentual is None)
         self.barra.definir(percentual or 0.0)
-        self.setAccessibleDescription(texto)
+        self.setAccessibleDescription("sem dados" if percentual is None else texto)
 
 
 class PainelSistema(PainelVidro):
@@ -165,6 +180,11 @@ class PainelSistema(PainelVidro):
         for medida in (self.cpu, self.ram):
             medida.barra.animar(ligado)
 
+    def sem_dados(self) -> None:
+        self.cpu.definir(None)
+        self.ram.definir(None)
+        self.detalhe.setText(SEM_VALOR)
+
     def atualizar(self, metricas: Metricas) -> None:
         self.cpu.definir(metricas.cpu)
         self.ram.definir(metricas.ram_percentual)
@@ -174,10 +194,17 @@ class PainelSistema(PainelVidro):
 
 
 class PainelGpu(PainelVidro):
+    ocultar = Signal()
+
     def __init__(self, animar: bool = True) -> None:
         super().__init__("GPU NVIDIA")
         self.ausente = self.adicionar_texto("GPU NVIDIA não detectada")
         self.ausente.hide()
+        self.botao_ocultar = QPushButton("OCULTAR PAINEL")
+        self.botao_ocultar.setToolTip("Para voltar: AJUSTES, aba Aparência")
+        self.botao_ocultar.clicked.connect(self.ocultar)
+        self.botao_ocultar.hide()
+        self.corpo.addWidget(self.botao_ocultar)
         self.uso = Medida("USO", animar)
         self.vram = Medida("VRAM", animar)
         self.corpo.addWidget(self.uso)
@@ -191,6 +218,7 @@ class PainelGpu(PainelVidro):
     def atualizar(self, metricas: Metricas) -> None:
         gpu = metricas.gpu
         self.ausente.setVisible(gpu is None)
+        self.botao_ocultar.setVisible(gpu is None)
         for widget in (self.uso, self.vram, self.detalhe):
             widget.setVisible(gpu is not None)
         if gpu is None:

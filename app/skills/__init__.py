@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from app.filtro import ocultar
 from app.permissoes import Modo, Nivel, Pergunta, pode_lembrar, precisa_confirmar
-from app.tools import ErroDeFerramenta
+from app.tools import ErroDeFerramenta, ForaDaPasta
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,7 @@ class Contexto:
         self.urls: set[str] = set()
         self.modo = modo
         self.lembradas: set[str] = set()  # nomes de ações; nunca vai para o disco
+        self.sem_permissao = False  # o último pedido esbarrou numa pasta não liberada
 
     @staticmethod
     def normalizar(url: str) -> str:
@@ -171,6 +172,7 @@ class Registro:
             ok, mensagem = acao.executar(dados, contexto)
         except ErroDeFerramenta as erro:
             ok, mensagem = False, str(erro)
+            contexto.sem_permissao |= isinstance(erro, ForaDaPasta)
         except Exception:  # uma ferramenta com defeito não derruba o pedido
             log.exception("%s falhou", nome)
             ok, mensagem = False, "A ferramenta falhou. Veja os detalhes no log."

@@ -1,7 +1,8 @@
-"""Janela de configurações: aba LLM, com os perfis Rápido e Pesado."""
+"""Janela de configurações: abas LLM, Segurança e Aparência."""
 
 import logging
 from dataclasses import replace
+from pathlib import Path
 
 from keyring.errors import KeyringError
 from PySide6.QtCore import QThread, Signal, Slot
@@ -10,11 +11,13 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMessageBox,
     QPushButton,
     QRadioButton,
@@ -191,8 +194,37 @@ class AbaSeguranca(QWidget):
 
         permitido = QGroupBox("O que o Orion pode acessar")
         listas = QVBoxLayout(permitido)
-        listas.addWidget(_apoio(f"Pasta: {arquivos.raiz()}"))
+        listas.addWidget(_apoio(f"Pasta principal: {arquivos.raiz()}"))
+        self.pastas = QListWidget()
+        self.pastas.setAccessibleName("Outras pastas liberadas")
+        self.pastas.setMaximumHeight(72)
+        self.pastas.addItems(config.pastas_extras)
+        self.titulo_das_pastas = _apoio("")
+        listas.addWidget(self.titulo_das_pastas)
+        listas.addWidget(self.pastas)
+        self.botao_adicionar = QPushButton("ADICIONAR PASTA…")
+        self.botao_adicionar.setAutoDefault(False)
+        self.botao_adicionar.clicked.connect(self._escolher_pasta)
+        self.botao_remover = QPushButton("REMOVER PASTA")
+        self.botao_remover.setAutoDefault(False)
+        self.botao_remover.clicked.connect(self.remover_pasta)
+        botoes = QHBoxLayout()
+        botoes.addWidget(self.botao_adicionar)
+        botoes.addWidget(self.botao_remover)
+        botoes.addStretch()
+        listas.addLayout(botoes)
+        self.recusa = _apoio("", "aviso")
+        self.recusa.hide()
+        listas.addWidget(self.recusa)
+        listas.addWidget(
+            _apoio(
+                "O que o Orion ler nelas pode ser enviado ao provedor do modelo. "
+                "Arquivos ocultos por ponto, como .env, ficam de fora."
+            )
+        )
         listas.addWidget(_apoio(f"Programas: {', '.join(abrir_app.APLICATIVOS)}"))
+
+        self._atualizar_pastas()
 
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
@@ -208,6 +240,32 @@ class AbaSeguranca(QWidget):
         for grupo in (confirmacao, permitido, logs):
             layout.addWidget(grupo)
         layout.addStretch()
+
+    def _escolher_pasta(self) -> None:
+        if escolhida := QFileDialog.getExistingDirectory(self, "Liberar pasta", str(Path.home())):
+            self.adicionar_pasta(escolhida)
+
+    def adicionar_pasta(self, caminho: str) -> None:
+        problema = arquivos.problema_na_pasta(caminho)
+        self.recusa.setText(f"✖ {problema}" if problema else "")
+        self.recusa.setVisible(bool(problema))
+        if not problema and str(pasta := Path(caminho).resolve()) not in self.liberadas():
+            self.pastas.addItem(str(pasta))
+            self._atualizar_pastas()
+
+    def remover_pasta(self) -> None:
+        self.pastas.takeItem(self.pastas.currentRow())
+        self._atualizar_pastas()
+
+    def _atualizar_pastas(self) -> None:
+        ha_pastas = self.pastas.count() > 0
+        self.pastas.setVisible(ha_pastas)
+        self.botao_remover.setVisible(ha_pastas)
+        texto = "Outras pastas liberadas:" if ha_pastas else "Outras pastas liberadas: nenhuma."
+        self.titulo_das_pastas.setText(texto)
+
+    def liberadas(self) -> tuple[str, ...]:
+        return tuple(self.pastas.item(i).text() for i in range(self.pastas.count()))
 
     def modo(self) -> Modo:
         return next(modo for modo, botao in self.modos.items() if botao.isChecked())
@@ -228,6 +286,12 @@ class AbaAparencia(QWidget):
             )
         )
 
+        paineis = QGroupBox("Painéis")
+        caixa = QVBoxLayout(paineis)
+        self.mostrar_gpu = QCheckBox("Mostrar painel da GPU")
+        self.mostrar_gpu.setChecked(not config.ocultar_gpu)
+        caixa.addWidget(self.mostrar_gpu)
+
         tamanho = QGroupBox("Tamanho")
         formulario = QFormLayout(tamanho)
         self.escala = QComboBox()
@@ -239,6 +303,7 @@ class AbaAparencia(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(movimento)
+        layout.addWidget(paineis)
         layout.addWidget(tamanho)
         layout.addStretch()
 
@@ -292,6 +357,8 @@ class Configuracoes(QDialog):
             retencao_dias=self.seguranca.retencao.value(),
             reduzir_animacoes=self.aparencia.reduzir.isChecked(),
             escala=self.aparencia.escala.currentData(),
+            ocultar_gpu=not self.aparencia.mostrar_gpu.isChecked(),
+            pastas_extras=self.seguranca.liberadas(),
         )
         try:
             for nome, campos in self.campos.items():
@@ -307,6 +374,8 @@ class Configuracoes(QDialog):
         self.config.retencao_dias = novo.retencao_dias
         self.config.reduzir_animacoes = novo.reduzir_animacoes
         self.config.escala = novo.escala
+        self.config.ocultar_gpu = novo.ocultar_gpu
+        self.config.pastas_extras = novo.pastas_extras
         for campos in self.campos.values():
             campos.chave.clear()
             campos.atualizar_origem()

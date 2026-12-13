@@ -1,10 +1,15 @@
-"""Listar, ler e criar arquivos de texto somente dentro de Documentos\\Orion."""
+"""Listar, ler e criar arquivos de texto nas pastas liberadas.
+
+Documentos\\Orion é a principal (caminhos relativos); as outras o usuário libera nas configurações.
+"""
 
 import os
+import re
 import winreg
 from pathlib import Path, PureWindowsPath
 
-from app.tools import ErroDeFerramenta
+from app import config as configuracao
+from app.tools import ErroDeFerramenta, ForaDaPasta
 
 _CHAVE_PASTAS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
 _RESERVADOS = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {
@@ -30,25 +35,72 @@ def raiz() -> Path:
     return _documentos() / "Orion"
 
 
-def resolver(relativo: str) -> Path:
-    """Converte um caminho relativo em absoluto, sem permitir sair da pasta do Orion."""
-    pedido = PureWindowsPath(relativo.strip().strip('"'))
-    recusa = ErroDeFerramenta(f"Caminho não permitido. Use um nome dentro de {raiz()}.")
-    if pedido.drive or pedido.root:
-        raise recusa
-    for parte in pedido.parts:
+def _protegidas() -> list[Path]:
+    """Sistema, programas e dados de aplicativos (onde ficam o config.json e os logs)."""
+    variaveis = ("WINDIR", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA")
+    variaveis += ("APPDATA", "LOCALAPPDATA")
+    pastas = [Path(valor) for nome in variaveis if (valor := os.environ.get(nome))]
+    return [pasta.resolve() for pasta in [*pastas, Path.home() / "AppData"]]
+
+
+def _oculto(partes: tuple[str, ...]) -> bool:
+    return any(parte.startswith(".") for parte in partes)
+
+
+def problema_na_pasta(caminho: str) -> str | None:
+    """Por que a pasta não pode ser liberada; None quando pode."""
+    pedida = PureWindowsPath(caminho)
+    if not (pedida.is_absolute() and re.fullmatch("[A-Za-z]:", pedida.drive)):
+        return "Escolha uma pasta de um disco deste computador."
+    pasta = Path(caminho).resolve()
+    if not pasta.is_dir():
+        return "Essa pasta não existe."
+    if not re.fullmatch("[A-Za-z]:", pasta.drive):  # unidade mapeada para a rede
+        return "Escolha uma pasta de um disco deste computador."
+    if pasta.parent == pasta:
+        return "Um disco inteiro não pode ser liberado."
+    if Path.home().resolve().is_relative_to(pasta):
+        return "A pasta do usuário inteira não pode ser liberada. Escolha uma dentro dela."
+    if any(pasta.is_relative_to(p) or p.is_relative_to(pasta) for p in _protegidas()):
+        return "Pastas do sistema, de programas e de dados de aplicativos não podem ser liberadas."
+    if _oculto(pasta.parts[1:]):
+        return "Pastas começadas por ponto guardam dados sensíveis e não podem ser liberadas."
+    return None
+
+
+def extras() -> list[Path]:
+    """Relidas e revalidadas a cada uso: o config.json pode ter sido editado à mão."""
+    salvas = configuracao.carregar().pastas_extras
+    return [Path(p).resolve() for p in salvas if problema_na_pasta(p) is None]
+
+
+def resolver(caminho: str) -> Path:
+    """Converte em caminho absoluto, sem permitir sair das pastas liberadas."""
+    pedido = PureWindowsPath(caminho.strip().strip('"'))
+    recusa = f"Caminho não permitido. Use um nome dentro de {raiz()} ou de uma pasta liberada."
+    absoluto = bool(pedido.drive or pedido.root)
+    # Rede (\\\\servidor), dispositivos e caminhos pela metade (C:x, \\x) nem são consultados.
+    if absoluto and not (pedido.is_absolute() and re.fullmatch("[A-Za-z]:", pedido.drive)):
+        raise ErroDeFerramenta(recusa)
+    for parte in pedido.parts[1:] if absoluto else pedido.parts:
         if (
             parte == ".."
             or any(letra in '<>:"|?*' or ord(letra) < 32 for letra in parte)
             or parte != parte.rstrip(" .")
             or parte.split(".")[0].rstrip().upper() in _RESERVADOS
         ):
-            raise recusa
-    base = raiz().resolve()
-    destino = (base / pedido).resolve()  # resolve atalhos e junções antes de comparar
-    if not destino.is_relative_to(base):
-        raise recusa
-    return destino
+            raise ErroDeFerramenta(recusa)
+    principal = raiz().resolve()
+    # resolve() segue atalhos, junções e nomes curtos antes de comparar.
+    destino = Path(pedido).resolve() if absoluto else (principal / pedido).resolve()
+    if destino.is_relative_to(principal):
+        return destino
+    for base in extras() if absoluto else ():
+        if destino.is_relative_to(base):
+            if _oculto(destino.relative_to(base).parts):
+                raise ErroDeFerramenta("Não acesso arquivos ocultos, como .env e .git.")
+            return destino
+    raise ForaDaPasta(recusa)
 
 
 def listar(pasta: str = "") -> str:
@@ -56,19 +108,27 @@ def listar(pasta: str = "") -> str:
     destino = resolver(pasta)
     if not destino.is_dir():
         raise ErroDeFerramenta("Essa pasta não existe.")
-    itens = sorted(destino.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
-    if not itens:
-        return f"A pasta {destino} está vazia."
+    na_principal = destino.is_relative_to(raiz().resolve())
+    itens = sorted(
+        (p for p in destino.iterdir() if na_principal or not p.name.startswith(".")),
+        key=lambda p: (not p.is_dir(), p.name.lower()),
+    )
     nomes = [f"{item.name}\\" if item.is_dir() else item.name for item in itens[:LIMITE_DE_ITENS]]
     if len(itens) > LIMITE_DE_ITENS:
         nomes.append(f"(mais {len(itens) - LIMITE_DE_ITENS} itens)")
-    return f"Arquivos em {destino}:\n" + "\n".join(nomes)
+    if itens:
+        texto = f"Arquivos em {destino}:\n" + "\n".join(nomes)
+    else:
+        texto = f"A pasta {destino} está vazia."
+    if not pasta and (outras := extras()):
+        texto += "\nOutras pastas liberadas: " + "; ".join(str(p) for p in outras)
+    return texto
 
 
 def ler(caminho: str) -> str:
     destino = resolver(caminho)
     if not destino.is_file():
-        raise ErroDeFerramenta("Esse arquivo não existe na pasta do Orion.")
+        raise ErroDeFerramenta("Esse arquivo não existe nas pastas liberadas.")
     with destino.open("rb") as arquivo:
         dados = arquivo.read(LIMITE_DE_LEITURA * 4 + 1)
     if b"\x00" in dados:

@@ -39,7 +39,7 @@ O cabeçalho tem dois modos. **COMANDO** usa comandos fixos, sem IA nem chave. *
 | Pesquisar na web | `pesquisar previsão do tempo em Fortaleza` |
 | Ler página | `ler página https://exemplo.com` |
 
-**Arquivos:** o Orion só enxerga `Documentos\Orion`. Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, depois do filtro de segredos. O filtro não reconhece tudo: não guarde senhas nessa pasta.
+**Arquivos:** o Orion enxerga `Documentos\Orion` e as pastas que você liberar em AJUSTES, aba Segurança (nelas, arquivos ocultos por ponto, como `.env`, ficam de fora). Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, depois do filtro de segredos. O filtro não reconhece tudo: não libere pastas com senhas.
 
 **Web:** a busca usa a biblioteca `ddgs` (DuckDuckGo e outros buscadores), sem chave; por não ser uma API oficial, pode falhar. Páginas só são abertas se o endereço veio de uma busca ou foi digitado por você, e endereços da rede local são bloqueados.
 

@@ -1,6 +1,7 @@
 """Loop de tool calling, com streaming, para provedores compatíveis com a API da OpenAI."""
 
 import logging
+import math
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ log = logging.getLogger(__name__)
 
 LIMITE_PASSOS = 6
 LIMITE_DE_FALHAS = 3
+TEMPO_DE_CONEXAO = 4.0  # sem rede, o aviso precisa aparecer em até 5 s (RF-11)
 
 INSTRUCOES = (
     "Você é o Orion, um assistente de desktop para Windows. Responda em português, de forma curta."
@@ -56,7 +58,31 @@ def criar_cliente(perfil: Perfil, chave: str | None = None, timeout: float = 30.
         chave = "local"  # o cliente exige um valor; provedores locais ignoram
     if not chave:
         raise SemChave
-    return OpenAI(base_url=perfil.url, api_key=chave, timeout=timeout, max_retries=0)
+    limites = openai.Timeout(timeout, connect=TEMPO_DE_CONEXAO)
+    return OpenAI(base_url=perfil.url, api_key=chave, timeout=limites, max_retries=0)
+
+
+def tipo_de_erro(erro: Exception) -> str:
+    """ "chave", "limite", "offline" ou "": o que a janela pode oferecer para resolver."""
+    if isinstance(erro, (SemChave, openai.AuthenticationError)):
+        return "chave"
+    if isinstance(erro, openai.RateLimitError):
+        return "limite"
+    if isinstance(erro, openai.APITimeoutError):
+        # Demora na resposta não é falta de rede: só a falha ao conectar é.
+        return "offline" if type(erro.__cause__).__name__ == "ConnectTimeout" else ""
+    return "offline" if isinstance(erro, openai.APIConnectionError) else ""
+
+
+def tempo_de_espera(erro: Exception) -> int:
+    """Segundos pedidos pelo provedor no cabeçalho Retry-After; 0 quando ele não informa."""
+    if not isinstance(erro, openai.RateLimitError):
+        return 0
+    try:
+        segundos = float(erro.response.headers.get("retry-after", ""))
+    except ValueError:
+        return 0
+    return math.ceil(segundos) if 0 < segundos <= 3600 else 0
 
 
 def traduzir_erro(erro: Exception) -> str:
@@ -72,6 +98,8 @@ def traduzir_erro(erro: Exception) -> str:
         return "A chave da API foi recusada. Confira em AJUSTES."
     if isinstance(erro, openai.RateLimitError):
         return "Limite de requisições atingido. Espere um pouco ou troque de perfil."
+    if isinstance(erro, openai.APITimeoutError) and not tipo_de_erro(erro):
+        return "O provedor demorou demais para responder. Tente de novo."
     if isinstance(erro, openai.APIConnectionError):
         return "Sem conexão com o provedor. Confira a internet e a URL."
     if isinstance(erro, openai.APIStatusError):

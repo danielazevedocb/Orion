@@ -1,12 +1,20 @@
-"""Habilidade: arquivos de texto em Documentos\\Orion."""
+"""Habilidade: arquivos de texto nas pastas liberadas."""
 
 import re
 
 from app.skills import Acao, Habilidade, Nivel
 from app.tools import arquivos
 
-_PASTA = {"type": "string", "description": "Subpasta da pasta do Orion; vazio para a principal."}
-_CAMINHO = {"type": "string", "description": "Caminho relativo à pasta do Orion, ex.: notas.txt"}
+_PASTA = {
+    "type": "string",
+    "description": "Subpasta da pasta do Orion ou caminho completo de uma pasta "
+    "liberada; vazio para a principal.",
+}
+_CAMINHO = {
+    "type": "string",
+    "description": "Caminho relativo à pasta do Orion (ex.: notas.txt) ou caminho "
+    "completo dentro de uma pasta liberada.",
+}
 
 
 def _preparar_criacao(args: dict) -> tuple[str, str]:
@@ -21,8 +29,8 @@ HABILIDADE = Habilidade(
     (
         Acao(
             nome="listar_arquivos",
-            descricao="Lista só os arquivos da pasta do Orion (Documentos\\Orion). Para o "
-            "usuário ver as pastas dele, abra o explorador de arquivos.",
+            descricao="Lista os arquivos da pasta do Orion (Documentos\\Orion) ou de outra "
+            "pasta liberada. Para o usuário ver as pastas dele, abra o explorador de arquivos.",
             nivel=Nivel.LEITURA,
             executar=lambda args, _: (True, arquivos.listar(args.get("pasta", ""))),
             parametros={"pasta": _PASTA},
@@ -39,7 +47,7 @@ HABILIDADE = Habilidade(
         ),
         Acao(
             nome="ler_arquivo",
-            descricao="Lê um arquivo de texto da pasta do Orion.",
+            descricao="Lê um arquivo de texto de uma pasta liberada.",
             nivel=Nivel.LEITURA,
             executar=lambda args, _: (True, arquivos.ler(args["caminho"])),
             parametros={"caminho": _CAMINHO},
@@ -53,7 +61,7 @@ HABILIDADE = Habilidade(
         ),
         Acao(
             nome="criar_arquivo",
-            descricao="Cria um arquivo de texto novo na pasta do Orion. Não sobrescreve. "
+            descricao="Cria um arquivo de texto novo em uma pasta liberada. Não sobrescreve. "
             "O usuário confirma antes.",
             nivel=Nivel.ALTERA,
             executar=lambda args, _: (

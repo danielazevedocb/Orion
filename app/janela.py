@@ -6,7 +6,9 @@ import re
 import threading
 import unicodedata
 from collections.abc import Callable
+from pathlib import Path
 
+import psutil
 from PySide6.QtCore import (
     QAbstractAnimation,
     QEvent,
@@ -22,6 +24,7 @@ from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QPainter, QRadialGrad
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
+    QFileDialog,
     QFrame,
     QGraphicsOpacityEffect,
     QHBoxLayout,
@@ -34,7 +37,8 @@ from PySide6.QtWidgets import (
 )
 
 from app import config as configuracao
-from app import tema
+from app import rede, tema
+from app.avisos import Cartao
 from app.cabeca import Cabeca
 from app.config import NOMES_DE_PERFIL, eh_local
 from app.configuracoes import Configuracoes
@@ -42,7 +46,7 @@ from app.confirmacao import Confirmacao
 from app.filtro import Achados, frase, ocultar, resumir
 from app.historico import Historico
 from app.linha_do_tempo import LinhaDoTempo
-from app.llm import conversar, criar_cliente, traduzir_erro
+from app.llm import conversar, criar_cliente, tempo_de_espera, tipo_de_erro, traduzir_erro
 from app.metricas import Monitor
 from app.notificacoes import Notificacoes
 from app.paineis import (
@@ -55,6 +59,7 @@ from app.paineis import (
 from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
+from app.tools import arquivos
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +100,7 @@ class Pedido(QThread):
     """Roda fora da thread da janela: rede, ferramentas e a espera pela confirmação."""
 
     respondeu = Signal(str)
-    falhou = Signal(str)
+    falhou = Signal(str, str, int)  # mensagem, tipo de erro e espera em segundos
     recebeu = Signal(str)
     usou_ferramenta = Signal(str, object)  # nome e argumentos
     terminou_ferramenta = Signal(bool, str)
@@ -115,9 +120,12 @@ class Pedido(QThread):
         try:
             ok, resposta = self._tarefa(self)
         except Exception as erro:  # toda falha vira mensagem na conversa
-            self.falhou.emit(traduzir_erro(erro))
+            self.falhou.emit(traduzir_erro(erro), tipo_de_erro(erro), tempo_de_espera(erro))
         else:
-            (self.respondeu if ok else self.falhou).emit(resposta)
+            if ok:
+                self.respondeu.emit(resposta)
+            else:
+                self.falhou.emit(resposta, "", 0)
 
     def confirmar(self, pergunta: Pergunta) -> tuple[bool, bool]:
         """Chamado nesta thread; espera a resposta da janela."""
@@ -164,6 +172,10 @@ class Janela(QWidget):
         self._achados: Achados = set()
         self._ferramenta = ""
         self._falha_avisada = False
+        self._estado = "ocioso"
+        self.offline = False
+        self._sondagem: rede.Sondagem | None = None
+        self._espera = 0
         self.config = configuracao.carregar()
         self.contexto = Contexto(self.config.modo_confirmacao)
 
@@ -187,9 +199,22 @@ class Janela(QWidget):
         # Iniciar o NVML leva cerca de meio segundo: a janela aparece antes.
         QTimer.singleShot(0, self.iniciar_monitor)
 
+        self.relogio_de_espera = QTimer(self)
+        self.relogio_de_espera.setInterval(1000)
+        self.relogio_de_espera.timeout.connect(self._contar_espera)
+
+        self.painel_gpu.setVisible(not self.config.ocultar_gpu)
+        self.painel_gpu.ocultar.connect(self.ocultar_painel_da_gpu)
+        self.notificacoes.acionada.connect(self._acionar_notificacao)
+
         self.aplicar_animacoes()
         self._definir_estado("ocioso")
         self.entrada.setFocus()
+
+        self.rede = rede.informacao()
+        if self.rede is not None:
+            self.rede.reachabilityChanged.connect(self._ao_mudar_rede)
+        self._ao_mudar_rede()
 
     def aplicar_animacoes(self) -> None:
         """Leva a opção de reduzir animações a tudo o que se move, sem reabrir o app."""
@@ -233,6 +258,11 @@ class Janela(QWidget):
             botao.setCheckable(True)
             botao.setAccessibleName(f"Modo {botao.text().lower()}")
             self.modos.addButton(botao)
+        self.tentar = QPushButton("TENTAR DE NOVO")
+        self.tentar.setToolTip("Testar de novo a conexão com o provedor")
+        self.tentar.clicked.connect(self.tentar_de_novo)
+        self.tentar.hide()
+
         perfil = self.config.perfil_ativo
         pronto = eh_local(perfil.url) or obter_chave(perfil)[0]
         (self.modo_agente if pronto else self.modo_comando).setChecked(True)
@@ -261,6 +291,7 @@ class Janela(QWidget):
         linha.addWidget(logo)
         linha.addSpacing(12)
         linha.addWidget(self.indicador)
+        linha.addWidget(self.tentar)
         linha.addStretch()
         linha.addWidget(self.modo_comando)
         linha.addWidget(self.modo_agente)
@@ -291,7 +322,13 @@ class Janela(QWidget):
 
         centro = QVBoxLayout()
         centro.setSpacing(10)
+        self.cartao_de_limite = Cartao()
+        self.cartao_de_limite.acionado.connect(self._trocar_de_perfil)
+        self.cartao_de_permissao = Cartao()
+        self.cartao_de_permissao.acionado.connect(self.liberar_pasta)
         centro.addWidget(self.cabeca, stretch=1)
+        centro.addWidget(self.cartao_de_limite)
+        centro.addWidget(self.cartao_de_permissao)
         centro.addWidget(self.historico)
 
         direita = QVBoxLayout()
@@ -338,15 +375,135 @@ class Janela(QWidget):
         return barra
 
     def _definir_estado(self, estado: str) -> None:
-        texto, cor, descricao = ESTADOS[estado]
+        self._estado = estado
         self.cabeca.definir_estado(estado)
+        self.estado_agente.setText(ESTADOS[estado][2])
+        self._mostrar_indicador()
+
+    def _mostrar_indicador(self) -> None:
+        texto, cor, _ = ESTADOS[self._estado]
+        # Enquanto há um pedido, o que ele está fazendo importa mais que a rede.
+        if self.offline and self._estado in ("ocioso", "erro"):
+            texto, cor = "● MODO OFFLINE", tema.WARN
         self.indicador.setText(texto)
         self.indicador.setStyleSheet(f"color: {cor};")
-        self.estado_agente.setText(descricao)
+
+    def definir_offline(self, offline: bool) -> None:
+        if offline and not self.offline:
+            self.notificacoes.adicionar(
+                "aviso", "Sem conexão. Os comandos locais continuam no modo COMANDO."
+            )
+        self.offline = offline
+        self.tentar.setVisible(offline)
+        self._mostrar_indicador()
+
+    @Slot()
+    def _ao_mudar_rede(self, *_) -> None:
+        # Um provedor neste computador não depende da internet.
+        local = eh_local(self.config.perfil_ativo.url)
+        if not local and rede.sem_internet(self.rede):
+            self.definir_offline(True)
+        elif local or self.rede is not None:
+            self.definir_offline(False)
+
+    def tentar_de_novo(self) -> None:
+        if self._sondagem is not None:
+            return
+        if rede.desligada(self.rede):
+            self.notificacoes.adicionar("aviso", "O Windows ainda está sem rede.")
+            return
+        self.tentar.setEnabled(False)
+        self.tentar.setText("TESTANDO…")
+        self._sondagem = rede.Sondagem(self.config.perfil_ativo, self)
+        self._sondagem.terminou.connect(self._ao_sondar)
+        self._sondagem.start()
+
+    @Slot(bool, str, str)
+    def _ao_sondar(self, offline: bool, mensagem: str, tipo: str) -> None:
+        self._sondagem.wait()
+        self._sondagem.deleteLater()
+        self._sondagem = None
+        self.tentar.setEnabled(True)
+        self.tentar.setText("TENTAR DE NOVO")
+        self.definir_offline(offline)
+        if mensagem:
+            self.notificacoes.adicionar("erro", mensagem, "ajustes" if tipo == "chave" else None)
+
+    def _outro_perfil(self) -> str:
+        return next(nome for nome in NOMES_DE_PERFIL if nome != self.config.ativo)
+
+    def mostrar_limite(self, espera: int) -> None:
+        self._espera = espera
+        botao = f"USAR {NOMES_DE_PERFIL[self._outro_perfil()].upper()}"
+        self.cartao_de_limite.mostrar(self._texto_do_limite(), botao)
+        if espera:
+            self.relogio_de_espera.start()
+
+    def _texto_do_limite(self) -> str:
+        if self._espera:
+            return f"Limite da API atingido. Tente de novo em {self._espera} s."
+        return "Limite da API atingido. O provedor não informou o tempo de espera."
+
+    def _contar_espera(self) -> None:
+        self._espera -= 1
+        if self._espera > 0:
+            self.cartao_de_limite.definir_texto(self._texto_do_limite())
+            return
+        self.relogio_de_espera.stop()
+        self.cartao_de_limite.definir_texto("Já pode tentar de novo.")
+
+    def _trocar_de_perfil(self) -> None:
+        if self._pedido is None:
+            self._esconder_limite()
+            self.mudar_perfil(self._outro_perfil())
+
+    def _esconder_limite(self) -> None:
+        self.relogio_de_espera.stop()
+        self.cartao_de_limite.hide()
+
+    def liberar_pasta(self) -> None:
+        """Só o usuário escolhe a pasta: o caminho pedido pelo modelo nunca é sugerido."""
+        if self._pedido is not None:
+            return
+        escolhida = QFileDialog.getExistingDirectory(self, "Liberar pasta", str(Path.home()))
+        if not escolhida:
+            return
+        if problema := arquivos.problema_na_pasta(escolhida):
+            self.cartao_de_permissao.definir_texto(problema)
+            return
+        pasta = str(Path(escolhida).resolve())
+        antes = self.config.pastas_extras
+        self.config.pastas_extras = tuple(dict.fromkeys((*antes, pasta)))
+        try:
+            configuracao.salvar(self.config)
+        except OSError:
+            log.warning("não foi possível liberar a pasta", exc_info=True)
+            self.config.pastas_extras = antes
+            self.cartao_de_permissao.definir_texto("Não consegui salvar. Tente de novo.")
+            return
+        self.cartao_de_permissao.hide()
+        self.notificacoes.adicionar("ok", "Pasta liberada. Repita o pedido.")
+
+    def ocultar_painel_da_gpu(self) -> None:
+        self.config.ocultar_gpu = True
+        self.painel_gpu.hide()
+        try:
+            configuracao.salvar(self.config)
+        except OSError:
+            log.warning("não foi possível salvar a opção do painel", exc_info=True)
+            self.notificacoes.adicionar("erro", "Não consegui salvar a opção do painel.")
+            return
+        self.notificacoes.adicionar("ok", "Painel da GPU oculto. Para voltar: AJUSTES, Aparência.")
+
+    def _acionar_notificacao(self, acao: str) -> None:
+        if acao == "ajustes":
+            self.abrir_ajustes()
 
     def _ocupar(self, ocupado: bool) -> None:
         perfis = self.botoes_de_perfil.values()
-        for widget in (self.botao, self.modo_comando, self.modo_agente, self.ajustes, *perfis):
+        cartoes = (self.cartao_de_limite.botao, self.cartao_de_permissao.botao)
+        controles = (self.botao, self.modo_comando, self.modo_agente, self.ajustes)
+        for widget in (*controles, *perfis, *cartoes):
             widget.setEnabled(not ocupado)
         self.historico.bloquear(ocupado)
 
@@ -367,6 +524,9 @@ class Janela(QWidget):
         self.linha_do_tempo.limpar()
         self._achados = set()
         self.selo.hide()
+        self._esconder_limite()
+        self.cartao_de_permissao.hide()
+        self.contexto.sem_permissao = False
         if self.modo_comando.isChecked():
             self._executar_comando(texto)
         else:
@@ -423,6 +583,7 @@ class Janela(QWidget):
         except OSError:
             log.warning("não foi possível salvar o perfil ativo", exc_info=True)
             self.notificacoes.adicionar("erro", "Não consegui salvar o perfil ativo.")
+        self._ao_mudar_rede()
 
     def abrir_ajustes(self) -> None:
         if self._pedido is None:
@@ -431,6 +592,8 @@ class Janela(QWidget):
             dialogo.deleteLater()
             self.contexto.modo = self.config.modo_confirmacao
             self.aplicar_animacoes()
+            self.painel_gpu.setVisible(not self.config.ocultar_gpu)
+            self._ao_mudar_rede()
             self.entrada.setFocus()
 
     def _executar_comando(self, texto: str) -> None:
@@ -480,6 +643,12 @@ class Janela(QWidget):
             "ok" if ok else "aviso", f"{self._ferramenta}: ação {situacao}."
         )
         self._falha_avisada = self._falha_avisada or not ok
+        if not ok and self.contexto.sem_permissao:
+            self.cartao_de_permissao.mostrar(
+                "O Orion só acessa pastas que você liberar. Para usar outra, libere a pasta "
+                "e repita o pedido.",
+                "LIBERAR PASTA…",
+            )
         passo = next(
             (p for p in reversed(self.linha_do_tempo.passos) if p.estado == "andamento"), None
         )
@@ -523,14 +692,19 @@ class Janela(QWidget):
     @Slot(str)
     def _ao_responder(self, resposta: str) -> None:
         if not self._pedido.comando:
+            self.definir_offline(False)
             self.linha_do_tempo.concluir("ok", ocultar(resposta)[:LIMITE_DO_DETALHE], "resposta")
         self._concluir(resposta, "ocioso", self._pedido.enviar_resposta)
 
-    @Slot(str)
-    def _ao_falhar(self, mensagem: str) -> None:
+    @Slot(str, str, int)
+    def _ao_falhar(self, mensagem: str, tipo: str = "", espera: int = 0) -> None:
         # No modo COMANDO a falha da ação já virou notificação.
         if not (self._falha_avisada and self._pedido is not None and self._pedido.comando):
-            self.notificacoes.adicionar("erro", mensagem)
+            self.notificacoes.adicionar("erro", mensagem, "ajustes" if tipo == "chave" else None)
+        if tipo == "limite":
+            self.mostrar_limite(espera)
+        elif tipo == "offline" and not eh_local(self.config.perfil_ativo.url):
+            self.definir_offline(True)
         self.linha_do_tempo.concluir("falha", ocultar(mensagem)[:LIMITE_DO_DETALHE], "falhou")
         if self._parcial:
             self.historico.adicionar("assistant", self._parcial, enviar=False)
@@ -558,7 +732,12 @@ class Janela(QWidget):
     def atualizar_metricas(self) -> None:
         if self.monitor is None:
             return
-        metricas = self.monitor.ler()
+        try:
+            metricas = self.monitor.ler()
+        except (OSError, RuntimeError, psutil.Error):
+            log.debug("falha ao ler as métricas", exc_info=True)
+            self.painel_sistema.sem_dados()
+            return
         self.painel_sistema.atualizar(metricas)
         self.painel_gpu.atualizar(metricas)
 
@@ -597,6 +776,9 @@ class Janela(QWidget):
             if self._confirmacao is not None:
                 self._confirmacao.reject()
             self._pedido.wait()  # limitado pelo timeout do cliente HTTP
+        if self._sondagem is not None:
+            self._sondagem.wait()  # limitado pelo timeout do teste
+        self.relogio_de_espera.stop()
         self.relogio_de_metricas.stop()
         if self.monitor is not None:
             self.monitor.fechar()

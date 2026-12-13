@@ -12,15 +12,15 @@ Estado em 2026-12-12: v1 em desenvolvimento; fases 1 a 5 do roadmap concluídas.
 - Hardware: RTX 3060 com 8 GB de VRAM e 16 GB de RAM; evitar LLM local e Whisper ao mesmo tempo.
 - Chaves no `keyring` (por perfil e provedor). O `.env` é só reserva de desenvolvimento.
 - Uma ferramenta por vez, com teste isolado.
-- Arquivos só em `Documentos\Orion`; busca na web com `ddgs`, sem chave.
-- Pastas permitidas serão configuráveis (ainda fixas em `Documentos\Orion`).
+- Arquivos em `Documentos\Orion` (principal) e nas pastas que o usuário liberar; busca na web com `ddgs`, sem chave.
+- Pasta não liberada gera cartão; só o usuário escolhe a pasta, nunca o caminho pedido pelo modelo.
 - Confirmação em três modos; só *Altera* é lembrada, por ação, até o app fechar.
 
 Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisões).
 
 ## Próximo passo
 
-Fechar os itens da v1 fora do roadmap: estados de erro e pastas configuráveis, exportar, importar e apagar dados, assistente de primeira execução, modo offline (RF-11) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
+Fechar os itens da v1 fora do roadmap: exportar, importar e apagar dados, assistente de primeira execução, o resto do RF-11 (novas tentativas com espera e troca automática de perfil) e limite do histórico por tokens (RF-09) ([v1](../01-ORION-v1.md#design-da-v1)).
 
 ## Pendências
 

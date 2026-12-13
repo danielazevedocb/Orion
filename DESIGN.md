@@ -8,7 +8,7 @@ Assistente desktop para um único usuário: painel escuro em estilo HUD, com a c
 
 PySide6 6.12.1 (widgets, QSS e `QPainter`). Fontes embutidas em `app/fontes/` (licença OFL): Orbitron no logotipo; Rajdhani em títulos, valores e botões; Segoe UI no texto e no chat.
 
-Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`), cartão de confirmação (`app/confirmacao.py`) linha do tempo (`app/linha_do_tempo.py`) painel de notificações (`app/notificacoes.py`) e janela de configurações (`app/configuracoes.py`, abas LLM, Segurança e Aparência). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
+Componentes: painel de vidro (`app/paineis.py`) histórico recolhível (`app/historico.py`), cartão de confirmação (`app/confirmacao.py`) cartão de aviso no palco (`app/avisos.py`) linha do tempo (`app/linha_do_tempo.py`) painel de notificações (`app/notificacoes.py`) e janela de configurações (`app/configuracoes.py`, abas LLM, Segurança e Aparência). Maquete em [.docs/mockup.png](.docs/mockup.png): é uma captura da própria implementação, usada como linha de base.
 
 ## Tokens e componentes
 
@@ -27,6 +27,10 @@ A fonte da verdade é [.docs/00-ORION-Indice.md, seção 8](.docs/00-ORION-Indic
 - Linha do tempo: cada passo tem ícone, horário e texto, não só cor; clicar abre os detalhes. O indicador de andamento para quando as animações estão desligadas.
 - Selo `🔒 segredos ocultados` ao lado do ENVIAR, só quando algo foi mascarado.
 - Notificações: a mais nova no topo, com ícone, horário e texto curto (ok, aviso, erro); destaque `accent` por 2 s; até 50, só em memória. Trazem o nome da ação, nunca o conteúdo do resultado.
+- Cartão de aviso: borda `warn`, ícone e texto, a ação e DISPENSAR; usado no limite da API (contagem regressiva, trocar de perfil) e na pasta não liberada.
+- Sem conexão: "● MODO OFFLINE" em `warn` no cabeçalho, com TENTAR DE NOVO. Durante um pedido, vale o estado do pedido.
+- Medida sem valor: traço e a legenda "sem dados" na mesma linha, sem aumentar o painel.
+- Notificação com ação termina em "abrir AJUSTES" e responde a clique ou Enter.
 - Janela minimizada pausa a animação; em segundo plano, cai para 10 quadros por segundo.
 
 ## Microcopy
@@ -35,6 +39,5 @@ Português, tratamento por "você", mensagens curtas e sem jargão.
 
 ## Pendências
 
-- Falta a opção de ocultar o painel de GPU.
 - Exportar, importar e apagar dados nas configurações.
 - Recolher a coluna direita em abas abaixo de 1280 px; hoje a janela tem mínimo de 1000 × 640.

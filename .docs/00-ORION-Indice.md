@@ -238,5 +238,6 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Confirmação: modos Rigoroso, Equilibrado (padrão) e Mínimo. Só *Altera* pode ser lembrada, por ação e até o app fechar. O Mínimo foi mantido, com aviso, e o critério do RF-10 passou a valer para Rigoroso e Equilibrado. Substitui a regra anterior de sempre confirmar |
 | 2026-12-12 | Filtro de segredos por padrões, aplicado a tudo o que vai ao LLM e ao log; não reconhece todo segredo |
 | 2026-12-12 | Log em `%LOCALAPPDATA%\Orion\logs\`, com retenção de 30 dias (configurável); o conteúdo de arquivos e páginas não é gravado |
-| 2026-12-12 | As pastas permitidas passam a ser escolhidas pelo usuário, como no design da v1; a implementar. Até lá vale só `Documentos\Orion` |
+| 2026-12-12 | As pastas permitidas são escolhidas pelo usuário: `Documentos\Orion` é a principal (fixa) e as outras entram pelas configurações ou pelo cartão de "sem permissão". Não podem ser liberadas: disco inteiro, pasta do usuário inteira, rede, sistema, programas, AppData e pastas começadas por ponto; nas liberadas, arquivos ocultos por ponto ficam de fora |
+| 2026-12-12 | Falta de rede aparece pelo aviso do Windows (sem rede ou só rede local) ou por falha ao conectar (limite de 4 s). Chave inválida vira atalho na notificação, sem abrir a janela sozinha |
 | 2026-12-12 | Notificações só em memória (até 50); trazem o nome da ação, nunca o conteúdo do resultado |

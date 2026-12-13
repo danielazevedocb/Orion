@@ -5,7 +5,7 @@ import logging
 import os
 import tempfile
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
 
 from app.permissoes import Modo
@@ -42,6 +42,8 @@ class Config:
     retencao_dias: int = RETENCAO_PADRAO
     reduzir_animacoes: bool = False
     escala: int = 100
+    ocultar_gpu: bool = False
+    pastas_extras: tuple[str, ...] = ()  # liberadas além de Documentos\Orion
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -83,6 +85,14 @@ def caminho() -> Path:
     return Path(base) / "Orion" / "config.json"
 
 
+def _pasta_local(valor: object) -> bool:
+    """Caminho completo num disco local; rede (UNC) e dispositivos ficam de fora."""
+    if not isinstance(valor, str):
+        return False
+    pasta = PureWindowsPath(valor)
+    return pasta.is_absolute() and len(pasta.drive) == 2 and pasta.drive.endswith(":")
+
+
 def carregar() -> Config:
     config = padrao()
     try:
@@ -108,6 +118,10 @@ def carregar() -> Config:
             config.reduzir_animacoes = dados["reduzir_animacoes"]
         if type(dados.get("escala")) is int and dados["escala"] in ESCALAS:
             config.escala = dados["escala"]
+        if type(dados.get("ocultar_gpu")) is bool:
+            config.ocultar_gpu = dados["ocultar_gpu"]
+        if isinstance(dados.get("pastas_extras"), list):
+            config.pastas_extras = tuple(p for p in dados["pastas_extras"] if _pasta_local(p))
     except FileNotFoundError:
         pass
     except (OSError, ValueError, KeyError, TypeError):
@@ -125,6 +139,8 @@ def salvar(config: Config) -> None:
         "retencao_dias": config.retencao_dias,
         "reduzir_animacoes": config.reduzir_animacoes,
         "escala": config.escala,
+        "ocultar_gpu": config.ocultar_gpu,
+        "pastas_extras": list(config.pastas_extras),
         "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},
     }
     descritor, temporario = tempfile.mkstemp(dir=destino.parent, suffix=".tmp")

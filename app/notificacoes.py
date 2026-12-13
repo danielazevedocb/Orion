@@ -1,6 +1,6 @@
 """Painel com os eventos da sessão: horário, nível e um texto curto. Nada vai para o disco."""
 
-from PySide6.QtCore import QDateTime, Qt, QTimer
+from PySide6.QtCore import QDateTime, Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QPushButton
 
@@ -18,9 +18,14 @@ LIMITE = 50
 DESTAQUE_MS = 2000
 _LARGURA_DO_TEXTO = 80
 _NIVEL = Qt.ItemDataRole.UserRole
+_ACAO = Qt.ItemDataRole.UserRole + 1
+# ação que um item oferece: o texto que a anuncia
+ACOES = {"ajustes": "abrir AJUSTES"}
 
 
 class Notificacoes(PainelVidro):
+    acionada = Signal(str)  # nome da ação do item escolhido
+
     def __init__(self) -> None:
         super().__init__("Notificações")
         self.botao_limpar = QPushButton("LIMPAR")
@@ -35,6 +40,9 @@ class Notificacoes(PainelVidro):
         self.lista.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.lista.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # Clique para o mouse; itemActivated cobre o Enter.
+        self.lista.itemClicked.connect(self._acionar)
+        self.lista.itemActivated.connect(self._acionar)
         self.corpo.addWidget(self.botao_limpar, alignment=Qt.AlignmentFlag.AlignRight)
         self.corpo.addWidget(self.vazio)
         self.corpo.addWidget(self.lista, stretch=1)
@@ -46,7 +54,7 @@ class Notificacoes(PainelVidro):
         self.destaque.timeout.connect(self._apagar_destaque)
         self.limpar()
 
-    def adicionar(self, nivel: str, texto: str) -> None:
+    def adicionar(self, nivel: str, texto: str, acao: str | None = None) -> None:
         """A mais nova fica no topo, em destaque por um instante."""
         icone, nome, _ = NIVEIS[nivel]
         completo = " ".join(ocultar(texto).split())
@@ -55,9 +63,11 @@ class Notificacoes(PainelVidro):
             curto = f"{curto[: _LARGURA_DO_TEXTO - 1]}…"
         hora = QDateTime.currentDateTime().toString("HH:mm")
 
-        item = QListWidgetItem(f"{icone} {hora}  {curto}")
+        convite = f" · {ACOES[acao]}" if acao else ""
+        item = QListWidgetItem(f"{icone} {hora}  {curto}{convite}")
+        item.setData(_ACAO, acao)
         item.setData(_NIVEL, nivel)
-        item.setData(Qt.ItemDataRole.AccessibleTextRole, f"{nome}, {hora}: {completo}")
+        item.setData(Qt.ItemDataRole.AccessibleTextRole, f"{nome}, {hora}: {completo}{convite}")
         item.setToolTip(f"<p>{completo.replace('&', '&amp;').replace('<', '&lt;')}</p>")
         item.setForeground(QColor(tema.ACCENT))
         self.lista.insertItem(0, item)
@@ -66,6 +76,10 @@ class Notificacoes(PainelVidro):
         self.lista.scrollToTop()
         self._mostrar(True)
         self.destaque.start()
+
+    def _acionar(self, item: QListWidgetItem) -> None:
+        if acao := item.data(_ACAO):
+            self.acionada.emit(acao)
 
     def limpar(self) -> None:
         self.lista.clear()
