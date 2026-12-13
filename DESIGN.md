@@ -47,4 +47,5 @@ Português, tratamento por "você", mensagens curtas e sem jargão.
 
 - Fundo do palco: 48 pontos fracos que sobem devagar (`PARTICULAS`, `app/cabeca.py`).
 - Halo: três arcos que somem nas pontas.
+- `Esc` cancela o pedido ao modelo (o que já foi executado continua feito; um comando direto não é cancelável) ou, sem pedido, fecha o histórico. Se o provedor ainda não respondeu, o indicador mostra CANCELANDO até ele responder, no máximo 30 s sem resposta.
 - Janela mínima de 1000 × 640, padrão de 1280 × 720. Abaixo de 1280 px de largura, a coluna direita mostra um painel por vez, em abas (PASSOS e AVISOS, este com o número de avisos não vistos). As abas funcionam pelo teclado.

@@ -115,6 +115,23 @@ def test_nao_repete_depois_de_receber_texto():
     assert cliente.pedidos == 1
 
 
+def test_cancelado_a_espera_do_provedor_nao_avisa_nova_tentativa():
+    cliente, parar = _Cliente(_rede()), []
+    original = cliente.create
+
+    def cancela_e_falha(**extras):
+        parar.append(True)
+        return original(**extras)
+
+    cliente.create = cancela_e_falha
+    resposta = _conversar(
+        cliente,
+        cancelado=lambda: bool(parar),
+        ao_tentar_de_novo=lambda *_: pytest.fail("não devia avisar"),
+    )
+    assert resposta == "" and cliente.pedidos == 1
+
+
 def test_cancelar_interrompe_a_espera():
     cliente = _Cliente(_rede())
     parar = []

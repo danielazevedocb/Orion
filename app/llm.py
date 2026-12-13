@@ -115,6 +115,8 @@ def _com_tentativas(
         try:
             return pedir()
         except openai.APIError as erro:
+            if cancelado():  # cancelado à espera do provedor: sem aviso de nova tentativa
+                return None
             if recebeu() or not _vale_repetir(erro):
                 raise
             if avisar:
@@ -309,6 +311,8 @@ def conversar(
     avisados = 0
 
     for _ in range(LIMITE_PASSOS):
+        if cancelado():  # cancelado durante uma ferramenta: nada mais vai ao provedor
+            return ""
         parametros = _parametros(perfil, 1024)
         if ferramentas:
             parametros["tools"] = registro.esquemas()

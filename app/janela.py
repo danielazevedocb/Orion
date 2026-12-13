@@ -89,6 +89,7 @@ ESTADOS = {
     "pensando": ("● PENSANDO", tema.ACCENT, "Pensando"),
     "confirmacao": ("● AGUARDANDO CONFIRMAÇÃO", tema.WARN, "Aguardando confirmação"),
     "erro": ("● ERRO", tema.DANGER, "Último pedido falhou"),
+    "cancelando": ("● CANCELANDO", tema.WARN, "Cancelando"),
 }
 
 
@@ -133,6 +134,8 @@ class Pedido(QThread):
         self._autorizado = False
         self._lembrar = False
         self.comando = False  # veio do modo COMANDO
+        # Próprio: o Qt esquece o pedido de interrupção quando a thread termina.
+        self.cancelado = False
         self.enviar_resposta = True
 
     def run(self) -> None:
@@ -216,6 +219,9 @@ class Janela(QWidget):
 
         atalho = QShortcut(QKeySequence("Ctrl+,"), self)
         atalho.activated.connect(self.abrir_ajustes)
+        # Os diálogos são outras janelas: neles o Esc continua só fechando o diálogo.
+        escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
+        escape.activated.connect(self.cancelar_ou_fechar)
 
         self.monitor: Monitor | None = None
         self.relogio_de_metricas = QTimer(self)
@@ -738,10 +744,43 @@ class Janela(QWidget):
         self.linha_do_tempo.adicionar("resumindo a conversa" if antigas else "pensando")
         self._iniciar(Pedido(tarefa, self))
 
+    def cancelar_ou_fechar(self) -> None:
+        """Esc: cancela o pedido ao modelo; sem um para cancelar, fecha o histórico.
+
+        Um comando direto não é cancelável: a ação já está em andamento.
+        """
+        pedido = self._pedido
+        if pedido is None:
+            self.historico.alternar.setChecked(False)
+            return
+        if pedido.comando or pedido.cancelado:
+            return
+        pedido.cancelado = True
+        pedido.requestInterruption()
+        self._definir_estado("cancelando")  # a rede pode demorar a soltar
+
+    def _cancelado(self) -> None:
+        self.linha_do_tempo.concluir("falha", "Cancelado por você.", "cancelado")
+        if self._parcial:
+            self.historico.adicionar(
+                "assistant", self._parcial, enviar=False, perfil=self._perfil_da_resposta
+            )
+        self._tirar_do_contexto()
+        feito = " O que já foi executado continua feito." if self._executou else ""
+        self._concluir(f"Pedido cancelado.{feito}", "ocioso", False)
+
+    def _tirar_do_contexto(self) -> None:
+        """A última mensagem do usuário não volta a ir ao modelo."""
+        for turno in reversed(self.historico.mensagens):
+            if turno["role"] == "user":
+                turno["enviar"] = False
+                break
+
     def _iniciar(self, pedido: Pedido) -> None:
         self._definir_estado("pensando")
         self._parcial = ""
         self._falha_avisada = False
+        self._executou = False
         self._resposta_sem_internet = False
         self._perfil_da_resposta = "" if pedido.comando else self.config.ativo
         self._pedido = pedido
@@ -832,6 +871,8 @@ class Janela(QWidget):
 
     @Slot(str)
     def _ao_receber(self, pedaco: str) -> None:
+        if self._pedido is not None and self._pedido.cancelado:
+            return
         self._parcial += pedaco
         self.historico.mostrar_parcial(self._parcial, self._perfil_da_resposta)
 
@@ -860,6 +901,7 @@ class Janela(QWidget):
                 "LIBERAR PASTA…",
             )
         self.cabeca.pulsar(ok)
+        self._executou = True
         passo = next(
             (p for p in reversed(self.linha_do_tempo.passos) if p.estado == "andamento"), None
         )
@@ -868,7 +910,8 @@ class Janela(QWidget):
             texto = ocultar(resultado)[:LIMITE_DO_DETALHE]
             detalhe = f"{anterior}\n\nResultado ({'ok' if ok else 'falhou'}):\n{texto}"
             self.linha_do_tempo.concluir("ok" if ok else "falha", detalhe.strip())
-        if self._pedido is not None and not self._pedido.comando:
+        pedido = self._pedido
+        if pedido is not None and not (pedido.comando or pedido.cancelado):
             self.linha_do_tempo.adicionar("pensando")
 
     @Slot(object)
@@ -936,6 +979,8 @@ class Janela(QWidget):
 
     @Slot(str, object, str)
     def _ao_resumir(self, texto: str, cobertas: list[dict], tipo: str) -> None:
+        if self._pedido is not None and self._pedido.cancelado:
+            return
         if texto:
             self.historico.guardar_resumo(texto, cobertas)
             self.linha_do_tempo.concluir("ok", ocultar(texto)[:LIMITE_DO_DETALHE])
@@ -949,6 +994,9 @@ class Janela(QWidget):
 
     @Slot(str)
     def _ao_responder(self, resposta: str) -> None:
+        if self._pedido.cancelado:
+            self._cancelado()
+            return
         if not self._pedido.comando:
             if not self._resposta_sem_internet:
                 self.definir_offline(False)
@@ -957,6 +1005,9 @@ class Janela(QWidget):
 
     @Slot(str, str, int)
     def _ao_falhar(self, mensagem: str, tipo: str = "", espera: int = 0) -> None:
+        if self._pedido is not None and self._pedido.cancelado:
+            self._cancelado()
+            return
         # No modo COMANDO a falha da ação já virou notificação.
         if not (self._falha_avisada and self._pedido is not None and self._pedido.comando):
             self.notificacoes.adicionar("erro", mensagem, "ajustes" if tipo == "chave" else None)
@@ -970,10 +1021,7 @@ class Janela(QWidget):
                 "assistant", self._parcial, enviar=False, perfil=self._perfil_da_resposta
             )
         if self._pedido is not None and self._pedido.comando:  # o pedido recusado sai do contexto
-            for turno in reversed(self.historico.mensagens):
-                if turno["role"] == "user":
-                    turno["enviar"] = False
-                    break
+            self._tirar_do_contexto()
         self._concluir(mensagem, "erro", False)
 
     def _concluir(self, resposta: str, estado: str, enviar: bool = True, perfil: str = "") -> None:
