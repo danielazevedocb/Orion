@@ -6,7 +6,13 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from app import cabeca as modulo
-from app.cabeca import DURACAO_DO_PULSO, Cabeca
+from app.cabeca import (
+    DURACAO_DO_PISCAR,
+    DURACAO_DO_PULSO,
+    INTERVALO_DO_PISCAR,
+    Cabeca,
+    abertura_dos_olhos,
+)
 from app.janela import Janela
 
 app = QApplication.instance() or QApplication([])
@@ -74,3 +80,30 @@ def test_fim_de_acao_dispara_o_pulso(monkeypatch):
 
     assert chamadas == [True]
     janela.close()
+
+
+def test_fundo_guardado_e_refeito_quando_o_palco_muda():
+    cabeca = _cabeca()
+    _quadro(cabeca, 0)
+    primeiro = cabeca._fundo
+    _quadro(cabeca, 1)
+    assert cabeca._fundo is primeiro
+
+    cabeca.resize(800, 640)
+    _quadro(cabeca, 1)
+    assert cabeca._fundo[1].size() == cabeca.size() * cabeca.devicePixelRatioF()
+
+
+def test_olhos_piscam_e_reabrem():
+    meio = INTERVALO_DO_PISCAR + DURACAO_DO_PISCAR / 2
+
+    assert abertura_dos_olhos(meio) == pytest.approx(0, abs=1e-9)
+    assert abertura_dos_olhos(meio + DURACAO_DO_PISCAR) == 1
+
+
+def test_sem_piscar_com_animacoes_reduzidas():
+    # Os dois instantes têm o mesmo brilho: só o piscar poderia diferenciá-los.
+    cabeca = _cabeca()
+    cabeca.reduzir(True)
+
+    assert _quadro(cabeca, DURACAO_DO_PISCAR / 2) == _quadro(cabeca, 2 - DURACAO_DO_PISCAR / 2)

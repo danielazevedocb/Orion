@@ -283,6 +283,7 @@ Barras finas (4 px), fundo `accent-dim` a 30%, preenchimento `accent`; passam pa
 - Base: dois ou três arcos concêntricos (halo) em ciano, com gradiente que some nas pontas.
 - Fundo do palco: gradiente radial, com partículas muito sutis. Título: "INTERFACE NEURAL HOLOGRÁFICA".
 - Moldura do palco: linhas de fundo horizontais fixas e muito sutis no fundo (só no palco, nunca sob texto corrido) e cantoneiras nos quatro cantos, na cor do estado.
+- Os olhos piscam a cada 4,5 s (180 ms); com animações reduzidas, ficam abertos.
 - Fim de ação: um anel cresce e some em 800 ms (`ok` se concluída, `warn` se não concluída).
 
 **Estados da cabeça (v1)**

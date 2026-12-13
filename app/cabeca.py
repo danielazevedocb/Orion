@@ -7,7 +7,7 @@ import time
 from collections import deque
 
 from PySide6.QtCore import QElapsedTimer, QLineF, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
 from app import tema
@@ -17,6 +17,10 @@ GOMOS = 32
 FAIXAS_PROFUNDIDADE = 4
 PASSO_DO_FUNDO = 3  # px entre as linhas de fundo do palco
 DURACAO_DO_PULSO = 0.8  # segundos
+INTERVALO_DO_PISCAR = 4.5  # segundos
+DURACAO_DO_PISCAR = 0.18
+ALTURA_DOS_OLHOS = 0.1  # y do centro, nas coordenadas da malha
+TRACOS_DOS_OLHOS = (0, 1, 3, 4)  # contorno e íris de cada olho em _criar_tracos
 
 
 def _ponto_cabeca(anel: int, gomo: int) -> tuple[float, float, float]:
@@ -112,6 +116,14 @@ def _criar_tracos() -> list[list[tuple[float, float, float]]]:
     return [[_na_frente(x, y) for x, y in contorno] for contorno in contornos]
 
 
+def abertura_dos_olhos(t: float) -> float:
+    """1 é o olho aberto; no meio do piscar chega a 0."""
+    fase = t % INTERVALO_DO_PISCAR
+    if fase >= DURACAO_DO_PISCAR:
+        return 1.0
+    return abs(2 * fase / DURACAO_DO_PISCAR - 1)
+
+
 def _animacoes_do_sistema_ligadas() -> bool:
     """Respeita a opção do Windows 'Mostrar animações' (movimento reduzido)."""
     ligado = ctypes.c_int(1)
@@ -156,6 +168,12 @@ class Cabeca(QWidget):
         self.setMinimumHeight(220)
         self.setAccessibleName("Cabeça holográfica do Orion")
         self.pontos, self.arestas = _criar_malha()
+        # A altura do meio de cada aresta não muda com a rotação: só se calcula uma vez.
+        self._arestas_com_altura = [
+            (a, b, (self.pontos[a][1] + self.pontos[b][1]) / 2) for a, b in self.arestas
+        ]
+        # O desenho cobre o widget inteiro: a janela não precisa redesenhar o que fica atrás.
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.tracos = _criar_tracos()
         self.intervalo_ms = 1000 // 60  # em primeiro plano
         self._transicao = TransicaoDeCor(tema.ACCENT)
@@ -166,7 +184,7 @@ class Cabeca(QWidget):
         self._erro_ate = 0.0
         self._pulso_desde = -DURACAO_DO_PULSO
         self._pulso_cor = tema.OK
-        self._linhas_de_fundo: tuple[tuple[int, int], list[QLineF]] = ((0, 0), [])
+        self._fundo: tuple[tuple[int, int, float], QPixmap] | None = None
         self._quadros: deque[float] = deque(maxlen=60)
         self._duracoes: deque[float] = deque(maxlen=60)
         self._relogio = QElapsedTimer()
@@ -220,11 +238,7 @@ class Cabeca(QWidget):
         raio = min(largura * 0.32, altura * 0.30)
         movimento = 0.0 if self.reduzir_movimento else 1.0
 
-        fundo = QRadialGradient(centro, max(largura, altura) * 0.75)
-        fundo.setColorAt(0, QColor(tema.BG_GRADIENTE_A))
-        fundo.setColorAt(1, QColor(tema.BG_GRADIENTE_B))
-        pintor.fillRect(self.rect(), fundo)
-        self._desenhar_fundo(pintor)
+        self._desenhar_fundo(pintor, centro)
         pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         pensando = self.estado == "pensando"
@@ -239,7 +253,8 @@ class Cabeca(QWidget):
         projetar = self._camera(t, centro, raio, movimento)
         projetados = [projetar(ponto) for ponto in self.pontos]
         self._desenhar_malha(pintor, projetados, t, cor_base, brilho, movimento)
-        self._desenhar_rosto(pintor, projetar, brilho)
+        abertura = abertura_dos_olhos(t) if movimento else 1.0
+        self._desenhar_rosto(pintor, projetar, brilho, abertura)
 
         if pensando and movimento:
             pintor.setPen(Qt.PenStyle.NoPen)
@@ -303,16 +318,17 @@ class Cabeca(QWidget):
         faixas: list[list[QLineF]] = [[] for _ in range(FAIXAS_PROFUNDIDADE)]
         destaque: list[QLineF] = []
 
-        for a, b in self.arestas:
-            xa, ya, za, va = projetados[a]
-            xb, yb, zb, vb = projetados[b]
-            linha = QLineF(xa, ya, xb, yb)
-            if abs((va + vb) / 2 - varredura) < 0.07:
+        telas = [QPointF(x, y) for x, y, _, _ in projetados]
+        fundos = [z for _, _, z, _ in projetados]
+        ultima, por_unidade = FAIXAS_PROFUNDIDADE - 1, FAIXAS_PROFUNDIDADE / 4
+        for a, b, altura in self._arestas_com_altura:
+            linha = QLineF(telas[a], telas[b])
+            if -0.07 < altura - varredura < 0.07:
                 destaque.append(linha)
                 continue
-            profundidade = ((za + zb) / 2 + 1) / 2
-            indice = int(profundidade * FAIXAS_PROFUNDIDADE)
-            faixas[max(0, min(FAIXAS_PROFUNDIDADE - 1, indice))].append(linha)
+            # z vai de -1 a 1: a soma das duas pontas, mais 2, vai de 0 a 4.
+            indice = int((fundos[a] + fundos[b] + 2) * por_unidade)
+            faixas[0 if indice < 0 else ultima if indice > ultima else indice].append(linha)
 
         for indice, linhas in enumerate(faixas):
             alfa = int((30 + 45 * indice) * brilho)
@@ -324,12 +340,17 @@ class Cabeca(QWidget):
         caneta = QPen(_cor(tema.ACCENT_FORTE, int(150 * brilho)), 2.2)
         caneta.setCapStyle(Qt.PenCapStyle.RoundCap)
         pintor.setPen(caneta)
-        pintor.drawPoints([QPointF(x, y) for x, y, z, _ in projetados[::3] if z > 0.25])
+        pintor.drawPoints([p for p, z in zip(telas[::3], fundos[::3], strict=True) if z > 0.25])
 
-    def _desenhar_rosto(self, pintor, projetar, brilho) -> None:
+    def _desenhar_rosto(self, pintor, projetar, brilho, abertura) -> None:
         pintor.setBrush(Qt.BrushStyle.NoBrush)
         pintor.setPen(QPen(_cor(tema.ACCENT_FORTE, int(235 * brilho)), 1.8))
-        for traco in self.tracos:
+        for indice, traco in enumerate(self.tracos):
+            if indice in TRACOS_DOS_OLHOS and abertura < 1:
+                traco = [
+                    (x, ALTURA_DOS_OLHOS + (y - ALTURA_DOS_OLHOS) * abertura, z)
+                    for x, y, z in traco
+                ]
             pintor.drawPolyline([QPointF(*projetar(ponto)[:2]) for ponto in traco])
 
     def _desenhar_halo(self, pintor, centro, raio, cor_base) -> None:
@@ -355,15 +376,24 @@ class Cabeca(QWidget):
         pintor.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 10, 10)
         pintor.drawEllipse(centro, raio * 1.12, raio * 1.42)
 
-    def _desenhar_fundo(self, pintor) -> None:
-        """Linhas horizontais fixas, refeitas só quando o palco muda de tamanho."""
-        tamanho = (self.width(), self.height())
-        if self._linhas_de_fundo[0] != tamanho:
-            largura, altura = tamanho
-            linhas = [QLineF(0, y, largura, y) for y in range(0, altura, PASSO_DO_FUNDO)]
-            self._linhas_de_fundo = (tamanho, linhas)
-        pintor.setPen(QPen(_cor(tema.ACCENT, 9), 1.0))
-        pintor.drawLines(self._linhas_de_fundo[1])
+    def _desenhar_fundo(self, pintor: QPainter, centro: QPointF) -> None:
+        """Gradiente e linhas fixas, refeitos só quando o palco muda de tamanho ou de escala."""
+        largura, altura = self.width(), self.height()
+        escala = self.devicePixelRatioF()
+        chave = (largura, altura, escala)
+        if self._fundo is None or self._fundo[0] != chave:
+            imagem = QPixmap(round(largura * escala), round(altura * escala))
+            imagem.setDevicePixelRatio(escala)
+            tinta = QPainter(imagem)
+            gradiente = QRadialGradient(centro, max(largura, altura) * 0.75)
+            gradiente.setColorAt(0, QColor(tema.BG_GRADIENTE_A))
+            gradiente.setColorAt(1, QColor(tema.BG_GRADIENTE_B))
+            tinta.fillRect(QRectF(0, 0, largura, altura), gradiente)
+            tinta.setPen(QPen(_cor(tema.ACCENT, 9), 1.0))
+            tinta.drawLines([QLineF(0, y, largura, y) for y in range(0, altura, PASSO_DO_FUNDO)])
+            tinta.end()
+            self._fundo = (chave, imagem)
+        pintor.drawPixmap(0, 0, self._fundo[1])
 
     def _desenhar_cantoneiras(self, pintor, cor_base) -> None:
         recuo, braco = 10.5, 22.0
