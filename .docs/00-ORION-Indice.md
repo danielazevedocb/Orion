@@ -2,14 +2,14 @@
 
 **Navegação:** **Índice (este)** · [v1 · MVP](01-ORION-v1.md) · [v2](02-ORION-v2.md) · [v3](03-ORION-v3.md)
 
-> Assistente desktop para Windows · Stack: Python + PySide6 · Status: v1 em desenvolvimento
+> Assistente desktop para Windows · Stack: Python + PySide6 · Status: v1 concluída
 > Este arquivo guarda o que vale para **todas** as fases. Cada fase (v1, v2, v3) tem seu próprio arquivo, com requisitos (PRD) e interface (Design) juntos.
 
 ## 1. Onde estou? (mapa das fases)
 
 | Fase | Arquivo | Status | Entrega em uma linha | Depende de |
 |---|---|:-:|---|---|
-| **v1 · MVP** | [01-ORION-v1.md](01-ORION-v1.md) | ◐ em desenvolvimento | Janela com cabeça animada e chat, LLM configurável, painéis de CPU/RAM/GPU, 3 ferramentas, modos Comando e Agente, permissões, segredos e logs | Este índice |
+| **v1 · MVP** | [01-ORION-v1.md](01-ORION-v1.md) | ✔ concluída | Janela com cabeça animada e chat, LLM configurável, painéis de CPU/RAM/GPU, 3 ferramentas, modos Comando e Agente, permissões, segredos e logs | Este índice |
 | **v2** | [02-ORION-v2.md](02-ORION-v2.md) | ○ planejada | E-mails, reuniões, voz, Desk diário, Cérebro básico, cliente MCP e plugins | v1 |
 | **v3** | [03-ORION-v3.md](03-ORION-v3.md) | ○ planejada | Acesso remoto, chamados de suporte, PowerShell, mapa de projetos (local e GitHub), `.exe` instalável, temas e modo compacto | v1 e v2 |
 | **Futuro** | [03-ORION-v3.md](03-ORION-v3.md#futuro) | ○ ideia | Zoom semântico até o grafo de código de cada projeto | v3 |

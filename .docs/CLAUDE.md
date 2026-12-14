@@ -1,6 +1,6 @@
 # Orion — instruções para a documentação
 
-Orion é um assistente desktop para Windows (Python 3.11 ou 3.12 + PySide6). Status: v1 em desenvolvimento (código em `app/`). Decisões e pendências: [memory/MEMORY.MD](memory/MEMORY.MD).
+Orion é um assistente desktop para Windows (Python 3.11 ou 3.12 + PySide6). Status: v1 concluída em 2026-12-14 (código em `app/`). Decisões e pendências: [memory/MEMORY.MD](memory/MEMORY.MD).
 
 ## Arquivos
 
