@@ -10,7 +10,7 @@
 | Fase | Arquivo | Status | Entrega em uma linha | Depende de |
 |---|---|:-:|---|---|
 | **v1 · MVP** | [01-ORION-v1.md](01-ORION-v1.md) | ✔ concluída | Janela com cabeça animada e chat, LLM configurável, painéis de CPU/RAM/GPU, 3 ferramentas, modos Comando e Agente, permissões, segredos e logs | Este índice |
-| **v2** | [02-ORION-v2.md](02-ORION-v2.md) | ○ planejada | E-mails, reuniões, voz, Desk diário, Cérebro básico, cliente MCP e plugins | v1 |
+| **v2** | [02-ORION-v2.md](02-ORION-v2.md) | ◐ em desenvolvimento | E-mails, reuniões, voz, Desk diário, Cérebro básico, cliente MCP e plugins | v1 |
 | **v3** | [03-ORION-v3.md](03-ORION-v3.md) | ○ planejada | Acesso remoto, chamados de suporte, PowerShell, mapa de projetos (local e GitHub), `.exe` instalável, temas e modo compacto | v1 e v2 |
 | **Futuro** | [03-ORION-v3.md](03-ORION-v3.md#futuro) | ○ ideia | Zoom semântico até o grafo de código de cada projeto | v3 |
 
@@ -260,3 +260,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-12 | Palco: linhas de fundo fixas, cantoneiras na cor do estado e anel de 800 ms ao fim de cada ação (ideias vistas no adewaskar/jarvis, reescritas em `QPainter`). Sem anel com animações reduzidas. Partículas que reagem ao volume ficam para a v2, com a voz |
 | 2026-12-13 | Janela: mínimo de 1000 × 640 (não 1280 × 720, que não cabe em telas com escala alta); abaixo de 1280 px a coluna direita vira abas; sem a faixa inferior abaixo de 1000 px. |
 | 2026-12-13 | `Esc` cancela só o pedido ao modelo; comando direto não é cancelável; o que já foi executado continua feito; a mensagem cancelada não volta ao modelo; sem pedido, o `Esc` fecha o histórico. |
+| 2026-12-14 | E-mails: Outlook **clássico** (COM, `pywin32`). Cada conta é liberada pelo usuário em AJUSTES e nenhuma vem liberada, porque o texto lido vai ao provedor do modelo. Envio será *Irreversível ou externo*; rascunho, *Altera*. A lista de contas fica em Segurança até existir a aba Integrações |

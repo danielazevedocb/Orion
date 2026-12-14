@@ -48,7 +48,7 @@ from app.config import (
 )
 from app.llm import testar_conexao, traduzir_erro
 from app.permissoes import MODOS, Modo
-from app.tools import abrir_app, arquivos
+from app.tools import ErroDeFerramenta, abrir_app, arquivos, outlook
 
 log = logging.getLogger(__name__)
 
@@ -355,6 +355,75 @@ class ListaDeProgramas(QWidget):
         return tuple(self._programas.items())
 
 
+class BuscaDeContas(QThread):
+    """Abrir o Outlook pode demorar: a janela não espera parada."""
+
+    terminou = Signal(object, str)  # contas e mensagem de erro
+
+    def run(self) -> None:
+        try:
+            self.terminou.emit(outlook.contas(), "")
+        except ErroDeFerramenta as erro:
+            self.terminou.emit((), str(erro))
+
+
+class ListaDeContas(QWidget):
+    """Contas de e-mail: só as marcadas podem ser lidas."""
+
+    def __init__(self, liberadas: tuple[str, ...]) -> None:
+        super().__init__()
+        self.busca: BuscaDeContas | None = None
+        coluna = QVBoxLayout(self)
+        coluna.setContentsMargins(0, 0, 0, 0)
+        coluna.addWidget(_apoio("Contas de e-mail do Outlook que o Orion pode ler:"))
+        self.lista = QListWidget()
+        self.lista.setAccessibleName("Contas de e-mail liberadas")
+        self.lista.setMaximumHeight(72)
+        coluna.addWidget(self.lista)
+        for conta in liberadas:
+            self._adicionar(conta, Qt.CheckState.Checked)
+        self.botao_buscar = QPushButton("BUSCAR CONTAS NO OUTLOOK")
+        self.botao_buscar.setAutoDefault(False)
+        self.botao_buscar.clicked.connect(self.buscar)
+        coluna.addWidget(self.botao_buscar, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.recusa = _apoio("", "aviso")
+        self.recusa.hide()
+        coluna.addWidget(self.recusa)
+        coluna.addWidget(
+            _apoio(
+                "O que o Orion ler nessas contas é enviado ao provedor do modelo. Libere conta de "
+                "trabalho só com autorização da empresa."
+            )
+        )
+
+    def _adicionar(self, conta: str, estado: Qt.CheckState) -> None:
+        item = QListWidgetItem(conta)
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setCheckState(estado)
+        self.lista.addItem(item)
+
+    def buscar(self) -> None:
+        self.botao_buscar.setEnabled(False)
+        self.recusa.hide()
+        self.busca = BuscaDeContas(self)
+        self.busca.terminou.connect(self._ao_buscar)
+        self.busca.start()
+
+    @Slot(object, str)
+    def _ao_buscar(self, contas: tuple[str, ...], erro: str) -> None:
+        self.botao_buscar.setEnabled(True)
+        self.recusa.setText(f"✖ {erro}")
+        self.recusa.setVisible(bool(erro))
+        conhecidas = {self.lista.item(i).text() for i in range(self.lista.count())}
+        for conta in contas:
+            if conta not in conhecidas:
+                self._adicionar(conta, Qt.CheckState.Unchecked)
+
+    def liberadas(self) -> tuple[str, ...]:
+        itens = (self.lista.item(i) for i in range(self.lista.count()))
+        return tuple(i.text() for i in itens if i.checkState() == Qt.CheckState.Checked)
+
+
 class AbaSeguranca(QWidget):
     def __init__(self, config: Config) -> None:
         super().__init__()
@@ -376,6 +445,8 @@ class AbaSeguranca(QWidget):
         listas.addWidget(self.pastas)
         self.programas = ListaDeProgramas(config.programas_extras)
         listas.addWidget(self.programas)
+        self.contas = ListaDeContas(config.contas_liberadas)
+        listas.addWidget(self.contas)
 
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
@@ -621,6 +692,7 @@ class Configuracoes(QDialog):
             ocultar_gpu=not self.aparencia.mostrar_gpu.isChecked(),
             pastas_extras=self.seguranca.pastas.liberadas(),
             programas_extras=self.seguranca.programas.liberados(),
+            contas_liberadas=self.seguranca.contas.liberadas(),
             troca_automatica=self.troca.isChecked(),
             orcamento_mensal=self.uso.limite.value(),
             bloquear_no_orcamento=self.uso.bloquear.isChecked(),
@@ -717,4 +789,6 @@ class Configuracoes(QDialog):
         for campos in self.campos.values():
             if campos.teste is not None:
                 campos.teste.wait()  # limitado pelo timeout do teste
+        if self.seguranca.contas.busca is not None:
+            self.seguranca.contas.busca.wait()
         super().done(resultado)

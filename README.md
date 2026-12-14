@@ -2,7 +2,7 @@
 
 Assistente desktop para Windows que entende pedidos em linguagem natural e executa ações no computador. Feito em Python e PySide6.
 
-**Status:** v1 concluída em 2026-12-14. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável e resumo automático das conversas longas, os painéis de CPU, RAM e GPU, três habilidades (abrir aplicativos, arquivos e busca na web), confirmação por níveis, filtro de segredos, log e linha do tempo do agente.
+**Status:** v1 concluída em 2026-12-14. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável e resumo automático das conversas longas, os painéis de CPU, RAM e GPU, três habilidades (abrir aplicativos, arquivos e busca na web), confirmação por níveis, filtro de segredos, log e linha do tempo do agente. Da v2, em andamento: leitura de e-mails do Outlook clássico.
 
 ## Requisitos
 
@@ -17,7 +17,7 @@ No PowerShell, na pasta do projeto:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 pywin32-ctypes==0.2.3 psutil==7.2.2 nvidia-ml-py==13.620.70 ddgs==9.16.1
+.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 pywin32==312 pywin32-ctypes==0.2.3 psutil==7.2.2 nvidia-ml-py==13.620.70 ddgs==9.16.1
 ```
 
 Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python dele diretamente.
@@ -38,10 +38,14 @@ O cabeçalho tem dois modos. **COMANDO** usa comandos fixos, sem IA nem chave. *
 | Criar arquivo | `criar arquivo notas.txt com comprar café` |
 | Pesquisar na web | `pesquisar previsão do tempo em Fortaleza` |
 | Ler página | `ler página https://exemplo.com` |
+| Listar e-mails | `listar e-mails` |
+| Ler e-mail | `ler e-mail 1` |
 
 **Programas:** além dos cinco padrão, dá para liberar outros em AJUSTES, aba Segurança, escolhendo o `.exe` e um nome (até 20). O Orion os abre sem argumentos e sem pedir confirmação, e o modelo vê só o nome. Terminais, interpretadores e ferramentas de sistema não podem ser liberados; atalhos, scripts e apps da Microsoft Store sem `.exe` acessível também não.
 
 **Arquivos:** o Orion enxerga `Documentos\Orion` e as pastas que você liberar em AJUSTES, aba Segurança (nelas, arquivos ocultos por ponto, como `.env`, ficam de fora). Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, depois do filtro de segredos. O filtro não reconhece tudo: não libere pastas com senhas.
+
+**E-mails:** só com o Outlook clássico. Em AJUSTES, aba Segurança, use **BUSCAR CONTAS NO OUTLOOK**, marque as que o Orion pode ler e salve; nenhuma vem marcada. O Orion lista e lê, sem enviar, mover ou apagar, e não abre anexos. No modo AGENTE, o texto lido é enviado ao provedor do modelo, depois do filtro de segredos: não libere conta de trabalho sem autorização da empresa.
 
 **Web:** a busca usa a biblioteca `ddgs` (DuckDuckGo e outros buscadores), sem chave; por não ser uma API oficial, pode falhar. Páginas só são abertas se o endereço veio de uma busca ou foi digitado por você, e endereços da rede local são bloqueados.
 

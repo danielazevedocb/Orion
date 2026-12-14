@@ -75,6 +75,7 @@ def ler_exportacao(origem: Path) -> tuple[Config, list[str]]:
             raise invalido
         textos = [*pedidas, *(v for p in novo.perfis.values() for v in (p.url, p.modelo))]
         textos += [str(texto) for par in programas.items() for texto in par]
+        textos += novo.contas_liberadas
         if (
             len(pedidas) > PASTAS_MAXIMAS
             or len(programas) > abrir_app.PROGRAMAS_MAXIMOS
@@ -117,6 +118,7 @@ def resumir(novo: Config, recusadas: list[str]) -> str:
     linhas.append(f"Pastas liberadas: {', '.join(novo.pastas_extras) or 'nenhuma'}")
     programas = [f"{nome} ({caminho})" for nome, caminho in novo.programas_extras]
     linhas.append(f"Programas liberados: {', '.join(programas) or 'só os padrão'}")
+    linhas.append(f"Contas de e-mail liberadas: {', '.join(novo.contas_liberadas) or 'nenhuma'}")
     if recusadas:
         linhas.append(f"Ignorados (não podem ser liberados aqui): {', '.join(recusadas)}")
     return "\n".join(linhas)

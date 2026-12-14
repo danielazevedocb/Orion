@@ -31,10 +31,11 @@ def resumir_argumentos(dados: dict) -> dict:
 
 
 class Contexto:
-    """O que vale durante a sessão: endereços abertos, modo de confirmação e o que foi lembrado."""
+    """O que vale na sessão: endereços e e-mails vistos, confirmação e o que foi lembrado."""
 
     def __init__(self, modo: Modo = Modo.EQUILIBRADO) -> None:
         self.urls: set[str] = set()
+        self.emails: dict[str, tuple[str, str]] = {}  # número → (conta, id no Outlook)
         self.modo = modo
         self.lembradas: set[str] = set()  # nomes de ações; nunca vai para o disco
         self.sem_permissao = False  # o último pedido esbarrou numa pasta não liberada

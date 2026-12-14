@@ -9,7 +9,7 @@ from keyring.errors import PasswordDeleteError
 
 from app import janela, rede
 from app.metricas import Gpu, Metricas
-from app.tools import arquivos
+from app.tools import arquivos, outlook
 
 # No nível do módulo: há testes que criam o QApplication já na importação.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -21,6 +21,11 @@ class MonitorFalso:
 
     def fechar(self):
         pass
+
+
+def _sem_outlook():
+    """Nenhum teste abre o Outlook real."""
+    raise OSError("Outlook desligado nos testes")
 
 
 class CofreEmMemoria(KeyringBackend):
@@ -53,6 +58,7 @@ def cofre(monkeypatch, tmp_path):
     monkeypatch.setattr(janela, "Monitor", MonitorFalso)
     monkeypatch.setattr(rede, "informacao", lambda: None)
     monkeypatch.setattr(arquivos, "_documentos", lambda: tmp_path / "Documentos")
+    monkeypatch.setattr(outlook, "_sessao", _sem_outlook)
     yield falso
     keyring.set_keyring(original)
 

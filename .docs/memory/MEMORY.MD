@@ -1,6 +1,6 @@
 # Orion — memória do projeto
 
-Estado em 2026-12-14: v1 concluída; fases 1 a 5 do roadmap, o Design e os testes manuais passaram. Detalhes nos documentos; aqui só o resumo.
+Estado em 2026-12-14: v1 concluída; fases 1 a 5 do roadmap, o Design e os testes manuais passaram. v2 em desenvolvimento (fase 6). Detalhes nos documentos; aqui só o resumo.
 
 ## Decisões (2026-12-12)
 
@@ -23,9 +23,9 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-Começar a [v2](../02-ORION-v2.md), depois de responder às questões em aberto dela.
+v2, fase 6 (e-mails): leitura pronta em 2026-12-14; faltam rascunhos (6b) e envio com confirmação (6c).
 
 ## Pendências
 
-- v2: Outlook clássico ou novo, voz em português, vault a importar, pasta do Cérebro, disco dos modelos ([questões v2](../02-ORION-v2.md#questoes-v2)).
+- v2: autorização da empresa para a conta corporativa, voz em português, vault a importar, pasta do Cérebro, disco dos modelos ([questões v2](../02-ORION-v2.md#questoes-v2)).
 - v3: site de suporte, máquinas remotas, pastas e contas do mapa, fase do mapa, `gh` CLI ([questões v3](../03-ORION-v3.md#questoes-v3)).

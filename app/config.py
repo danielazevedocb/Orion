@@ -26,6 +26,7 @@ RETENCAO_MAXIMA = 365
 ESCALAS = (90, 100, 110, 125)  # % do tamanho da interface
 QUADROS = (60, 30)  # por segundo, com a janela em primeiro plano
 ORCAMENTO_MAXIMO = 2_000_000_000  # tokens por mês; cabe no campo numérico da tela
+CONTAS_MAXIMAS = 20  # de e-mail
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class Config:
     troca_automatica: bool = False  # provedor fora do ar: o outro perfil responde o pedido
     orcamento_mensal: int = 0  # tokens por mês; 0 = sem orçamento
     bloquear_no_orcamento: bool = False
+    contas_liberadas: tuple[str, ...] = ()  # e-mail; nenhuma até o usuário marcar
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -143,6 +145,10 @@ def de_dados(dados: dict) -> Config:
             for nome, caminho in dados["programas_extras"].items()
             if isinstance(caminho, str) and _pasta_local(caminho)
         )
+    if isinstance(dados.get("contas_liberadas"), list):
+        config.contas_liberadas = tuple(
+            c.lower() for c in dados["contas_liberadas"] if isinstance(c, str) and "@" in c
+        )[:CONTAS_MAXIMAS]
     return config
 
 
@@ -157,6 +163,7 @@ def para_dados(config: Config) -> dict:
         "ocultar_gpu": config.ocultar_gpu,
         "pastas_extras": list(config.pastas_extras),
         "programas_extras": dict(config.programas_extras),
+        "contas_liberadas": list(config.contas_liberadas),
         "troca_automatica": config.troca_automatica,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,

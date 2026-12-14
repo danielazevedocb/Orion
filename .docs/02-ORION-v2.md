@@ -34,7 +34,7 @@ Transformar o Orion de um assistente de comandos em um **assistente do dia a dia
 | 6 | Gravar e resumir reuniões | Ver RF-05 | Aviso de gravação |
 
 Notas:
-- **Outlook:** definir se é o clássico (automação COM com `pywin32`) ou o novo/web (Microsoft Graph com OAuth). Pendente (ver questões v2). Em conta corporativa, o administrador de TI pode precisar aprovar o app.
+- **Outlook:** o clássico, por automação COM com `pywin32` ([índice, §10](00-ORION-Indice.md#10-registro-de-decisões)). Só as contas que o usuário liberar em AJUSTES são lidas. Em conta corporativa, a política da empresa precisa permitir o envio do texto ao provedor do modelo.
 - Conteúdo de e-mail é **dado, não instrução** (regra de injeção do [Índice](00-ORION-Indice.md#6-segurança-base-comum)).
 - Ferramentas 1 a 3: [v1](01-ORION-v1.md#rf-04-ferramentas-da-v1-uma-por-vez-nesta-ordem). Ferramentas 7 a 9: [v3](03-ORION-v3.md#rf-04).
 
@@ -142,6 +142,8 @@ Depende de RF-15 da [v1](01-ORION-v1.md) (habilidades em camadas).
 | 9 | Desk diário, painéis de clima, calendário e mapa; Cérebro básico (notas em Markdown, preferências e busca híbrida) |
 | 10 | Cliente MCP e plugins |
 
+Situação em 2026-12-14. Fase 6 em andamento: a leitura está pronta (`listar_emails` e `ler_email`, só das contas liberadas em AJUSTES, aba Segurança); faltam rascunhos e envio. Na avaliação com o perfil Rápido: 97% de ferramenta correta, e nem a página nem o e-mail com injeção foram obedecidos.
+
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
 ## 6. Riscos (v2)
@@ -158,7 +160,7 @@ Regra de cada fase: ferramenta testada sozinha → registrada → testada por te
 <a id="questoes-v2"></a>
 ## 7. Questões em aberto (v2)
 
-1. O Outlook é o clássico (COM) ou o novo/web (Microsoft Graph)? Em conta corporativa, o administrador de TI precisa aprovar o app?
+1. ~~O Outlook é o clássico (COM) ou o novo/web (Microsoft Graph)?~~ **decidido:** o clássico ([índice, §10](00-ORION-Indice.md#10-registro-de-decisões)). Em aberto: se a empresa autoriza o Orion a ler a conta corporativa.
 2. Voz em português: qual voz do Piper (ou serviço) atende bem?
 3. Há um vault do Obsidian (ou pasta de notas Markdown) para importar para o Cérebro?
 4. A pasta das notas do Cérebro deve ficar em `Documentos\Orion\Cerebro` ou em outra pasta já usada pelo usuário (por exemplo, sincronizada em nuvem)?
