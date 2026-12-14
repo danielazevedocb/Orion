@@ -30,7 +30,7 @@ Transformar o Orion de um assistente de comandos em um **assistente do dia a dia
 | # | Ferramenta | Descrição | Confirmação |
 |---|---|---|---|
 | 4 | Ler e-mails | Lista e resume e-mails do Outlook | Não |
-| 5 | Rascunhar e responder e-mails | Cria rascunho; envio só após aprovação | **Sempre** |
+| 5 | Rascunhar e responder e-mails | Cria rascunho; envio só após aprovação | Rascunho: *Altera*. Envio: **sempre** |
 | 6 | Gravar e resumir reuniões | Ver RF-05 | Aviso de gravação |
 
 Notas:
@@ -142,7 +142,7 @@ Depende de RF-15 da [v1](01-ORION-v1.md) (habilidades em camadas).
 | 9 | Desk diário, painéis de clima, calendário e mapa; Cérebro básico (notas em Markdown, preferências e busca híbrida) |
 | 10 | Cliente MCP e plugins |
 
-Situação em 2026-12-14. Fase 6 em andamento: a leitura está pronta (`listar_emails` e `ler_email`, só das contas liberadas em AJUSTES, aba Segurança); faltam rascunhos e envio. Na avaliação com o perfil Rápido: 97% de ferramenta correta, e nem a página nem o e-mail com injeção foram obedecidos.
+Situação em 2026-12-14. Fase 6 em andamento: a leitura (`listar_emails` e `ler_email`) e os rascunhos (`criar_rascunho` e `responder_email`, nível *Altera*) estão prontos, só nas contas liberadas em AJUSTES, aba Segurança; falta o envio. A conta remetente não fica gravada no rascunho da conta Exchange: o envio (6c) precisa defini-la na hora. Na avaliação com o perfil Rápido: 94% de ferramenta correta, e nem a página nem o e-mail com injeção foram obedecidos.
 
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 

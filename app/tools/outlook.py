@@ -1,11 +1,13 @@
-"""Ferramenta e-mails: lê o Outlook clássico por COM. Nada é enviado, movido ou apagado.
+"""Ferramenta e-mails: lê e grava rascunhos no Outlook clássico por COM. Nada é enviado.
 
 Só as contas liberadas em AJUSTES aparecem. Os objetos COM vivem dentro de uma única chamada:
 cada pedido roda numa thread nova.
 """
 
 import gc
+import html
 import logging
+import re
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -17,12 +19,18 @@ from app.tools import ErroDeFerramenta
 log = logging.getLogger(__name__)
 
 CAIXA_DE_ENTRADA = 6  # olFolderInbox
+PASTA_DE_RASCUNHOS = 16  # olFolderDrafts
+NOVO_EMAIL = 0  # olMailItem
+TEXTO_PURO = 1  # olFormatPlain
+_DEFINIR_CONTA = 64209  # dispid de SendUsingAccount; a atribuição comum é ignorada
 ITEM_DE_EMAIL = 43  # olMail; convites e recibos têm outra classe
 PERIODOS = ("hoje", "semana", "recentes")
 MAXIMO_POR_CONTA = 25
 TRECHO = 200  # caracteres do começo do corpo mostrados na lista
 CORPO_MAXIMO = 8_000
 LINHA_MAXIMA = 200  # assunto, remetente e nome de anexo
+DESTINATARIOS_MAXIMOS = 20
+_ENDERECO = re.compile(r"[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+")
 _SEM_OUTLOOK = "Não consegui falar com o Outlook. Abra o Outlook clássico e tente de novo."
 _SEM_CONTA = "Nenhuma conta de e-mail liberada. Libere em AJUSTES, aba Segurança."
 
@@ -160,5 +168,110 @@ def ler(conta: str, id_do_item: str) -> Email:
             raise ErroDeFerramenta("A conta deste e-mail não está mais liberada.")
         item = outlook.GetItemFromID(id_do_item, dados.DeliveryStore.StoreID)
         return _email(conta, item, CORPO_MAXIMO)
+
+    return _no_outlook(tarefa)
+
+
+@dataclass(frozen=True)
+class Rascunho:
+    conta: str
+    para: str
+    copia: str
+    assunto: str
+
+
+def validar_texto(corpo: str) -> str:
+    if not corpo.strip():
+        raise ErroDeFerramenta("O texto do e-mail está vazio.")
+    if len(corpo) > CORPO_MAXIMO:
+        raise ErroDeFerramenta(f"O texto passa de {CORPO_MAXIMO} caracteres.")
+    return corpo
+
+
+def validar_novo(para: str, assunto: str, corpo: str) -> tuple[str, str]:
+    """(destinatários, assunto) prontos para o Outlook."""
+    enderecos = [e.strip() for e in re.split(r"[;,]", para) if e.strip()]
+    if not enderecos or len(enderecos) > DESTINATARIOS_MAXIMOS:
+        raise ErroDeFerramenta(f"Informe de 1 a {DESTINATARIOS_MAXIMOS} destinatários.")
+    if not all(_ENDERECO.fullmatch(e) for e in enderecos):
+        raise ErroDeFerramenta("Use só endereços de e-mail, separados por ponto e vírgula.")
+    validar_texto(corpo)
+    return "; ".join(enderecos), _linha(assunto)
+
+
+def escolher_conta(conta: str = "") -> str:
+    """A conta pedida, se liberada; sem pedido, só há escolha quando existe uma."""
+    liberadas = configuracao.carregar().contas_liberadas
+    if not liberadas:
+        raise ErroDeFerramenta(_SEM_CONTA)
+    conta = conta.strip().lower()
+    if conta in liberadas:
+        return conta
+    if not conta and len(liberadas) == 1:
+        return liberadas[0]
+    raise ErroDeFerramenta(f"Diga de qual conta liberada: {', '.join(liberadas)}.")
+
+
+def _usar_conta(mensagem, conta) -> None:
+    mensagem._oleobj_.Invoke(_DEFINIR_CONTA, 0, 8, 0, conta)
+
+
+def _guardar(mensagem, conta) -> None:
+    """Salva nos Rascunhos da própria conta: o Outlook usa os da conta padrão."""
+    rascunhos = conta.DeliveryStore.GetDefaultFolder(PASTA_DE_RASCUNHOS)
+    _usar_conta(mensagem, conta)
+    mensagem.Save()
+    if mensagem.Parent.EntryID != rascunhos.EntryID:
+        mensagem.Move(rascunhos)
+
+
+def _resumo(conta: str, mensagem) -> Rascunho:
+    return Rascunho(conta, _linha(mensagem.To), _linha(mensagem.CC), _linha(mensagem.Subject))
+
+
+def criar_rascunho(conta: str, para: str, assunto: str, corpo: str) -> Rascunho:
+    conta = escolher_conta(conta)
+    para, assunto = validar_novo(para, assunto, corpo)
+
+    def tarefa(outlook) -> Rascunho:
+        dados = _liberadas(outlook).get(conta)
+        if dados is None:
+            raise ErroDeFerramenta("Essa conta não está neste Outlook. Confira em AJUSTES.")
+        pasta = dados.DeliveryStore.GetDefaultFolder(PASTA_DE_RASCUNHOS)
+        mensagem = pasta.Items.Add(NOVO_EMAIL)
+        mensagem.To, mensagem.Subject, mensagem.Body = para, assunto, corpo
+        resumo = _resumo(conta, mensagem)
+        _guardar(mensagem, dados)
+        return resumo
+
+    return _no_outlook(tarefa)
+
+
+def _escrever_acima(resposta, corpo: str) -> None:
+    """Põe o texto antes da conversa citada sem perder a formatação dela."""
+    if resposta.BodyFormat == TEXTO_PURO:
+        resposta.Body = f"{corpo}\n\n{resposta.Body}"
+        return
+    bloco = f"<div>{html.escape(corpo).replace(chr(10), '<br>')}</div><br>"
+    original = resposta.HTMLBody
+    abertura = re.search(r"<body[^>]*>", original, re.IGNORECASE)
+    corte = abertura.end() if abertura else 0
+    resposta.HTMLBody = original[:corte] + bloco + original[corte:]
+
+
+def responder(conta: str, id_do_item: str, corpo: str, todos: bool = False) -> Rascunho:
+    """Rascunho de resposta, na conta que recebeu o e-mail."""
+    validar_texto(corpo)
+
+    def tarefa(outlook) -> Rascunho:
+        dados = _liberadas(outlook).get(conta)
+        if dados is None:
+            raise ErroDeFerramenta("A conta deste e-mail não está mais liberada.")
+        item = outlook.GetItemFromID(id_do_item, dados.DeliveryStore.StoreID)
+        resposta = item.ReplyAll() if todos else item.Reply()
+        _escrever_acima(resposta, corpo)
+        resumo = _resumo(conta, resposta)
+        _guardar(resposta, dados)
+        return resumo
 
     return _no_outlook(tarefa)

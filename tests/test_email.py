@@ -1,4 +1,4 @@
-"""E-mails (v2, fase 6a): leitura num Outlook falso, só das contas liberadas."""
+"""E-mails (v2, fase 6): leitura e rascunhos num Outlook falso, só das contas liberadas."""
 
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication
 
 from app import config, dados
 from app.configuracoes import ListaDeContas
-from app.skills import Contexto, Registro
+from app.skills import Contexto, Registro, resumir_argumentos
 from app.tools import ErroDeFerramenta, outlook
 
 app = QApplication.instance() or QApplication([])
@@ -39,6 +39,37 @@ class Mensagem:
         self.SenderEmailType = "SMTP"
         self.UnRead = True
         self.To = "eu@exemplo.com"
+        self.CC = ""
+
+    def Reply(self):  # noqa: N802
+        return Novo(self.SenderEmailAddress, f"RE: {self.Subject}")
+
+    def ReplyAll(self):  # noqa: N802
+        novo = self.Reply()
+        novo.CC = "copia@exemplo.com"
+        return novo
+
+
+class Novo:
+    """Item em edição: guarda onde foi salvo e por qual conta."""
+
+    def __init__(self, para="", assunto=""):
+        self.To, self.CC, self.Subject, self.Body = para, "", assunto, ""
+        self.BodyFormat = 2
+        self.HTMLBody = "<html><body lang=pt>citado</body></html>"
+        self.Parent = type("Pasta", (), {"EntryID": "rascunhos-do-padrao"})()
+        self.salvo = False
+        self.pasta = self.conta = None
+        self._oleobj_ = self
+
+    def Invoke(self, dispid, lcid, tipo, resultado, conta):  # noqa: N802
+        self.conta = conta.SmtpAddress
+
+    def Save(self):  # noqa: N802
+        self.salvo = True
+
+    def Move(self, pasta):  # noqa: N802
+        self.pasta = pasta.EntryID
 
 
 class Itens:
@@ -64,11 +95,23 @@ class Conta:
     def __init__(self, endereco, mensagens):
         self.SmtpAddress = endereco
         self.mensagens = mensagens
-        pasta = type("Pasta", (), {})()
-        pasta.Items = Itens(mensagens)
+        self.criados = []
+        entrada = type("Pasta", (), {})()
+        entrada.Items = Itens(mensagens)
+        rascunhos = type("Pasta", (), {"EntryID": f"rascunhos-{endereco}"})()
+        rascunhos.Items = type("Itens", (), {"Add": lambda _, tipo: self._novo()})()
         self.DeliveryStore = type(
-            "Store", (), {"StoreID": endereco, "GetDefaultFolder": lambda _, n: pasta}
+            "Store",
+            (),
+            {
+                "StoreID": endereco,
+                "GetDefaultFolder": lambda _, n: entrada if n == 6 else rascunhos,
+            },
         )()
+
+    def _novo(self):
+        self.criados.append(Novo())
+        return self.criados[-1]
 
 
 class OutlookFalso:
@@ -184,3 +227,83 @@ def test_exportacao_leva_as_contas_e_o_resumo_mostra(tmp_path):
 
     assert novo.contas_liberadas == ("eu@exemplo.com",)
     assert "eu@exemplo.com" in dados.resumir(novo, recusadas)
+
+
+def sim(pergunta):
+    return True, False
+
+
+def test_rascunho_vai_para_a_pasta_da_conta_e_so_com_confirmacao(falso):
+    liberar("eu@exemplo.com")
+    registro, conta = Registro(), falso.Accounts[0]
+    pedido = {"para": "ana@exemplo.com", "assunto": "Oi", "corpo": "Chego às 15h"}
+
+    assert not registro.executar("criar_rascunho", pedido, Contexto())[0]
+    assert not conta.criados
+
+    perguntas = []
+    ok, mensagem = registro.executar(
+        "criar_rascunho", pedido, Contexto(), lambda p: perguntas.append(p) or (True, False)
+    )
+
+    novo = conta.criados[0]
+    assert ok and "não enviado" in mensagem
+    assert (
+        novo.salvo and novo.pasta == "rascunhos-Eu@Exemplo.com" and novo.conta == "Eu@Exemplo.com"
+    )
+    assert "ana@exemplo.com" in perguntas[0].detalhe and "Chego às 15h" in perguntas[0].detalhe
+
+
+@pytest.mark.parametrize(
+    "mudanca", [{"para": "Ana"}, {"para": ""}, {"corpo": " "}, {"conta": "trabalho@empresa.com"}]
+)
+def test_rascunho_recusa_antes_de_perguntar(falso, mudanca):
+    liberar("eu@exemplo.com")
+    pedido = {"para": "ana@exemplo.com", "corpo": "oi", **mudanca}
+
+    assert not Registro().executar("criar_rascunho", pedido, Contexto(), sim)[0]
+    assert not falso.Accounts[0].criados
+
+
+def test_com_duas_contas_e_preciso_escolher(falso):
+    liberar("eu@exemplo.com", "trabalho@empresa.com")
+    pedido = {"para": "ana@exemplo.com", "corpo": "oi"}
+
+    ok, mensagem = Registro().executar("criar_rascunho", pedido, Contexto(), sim)
+
+    assert not ok and "trabalho@empresa.com" in mensagem
+
+
+def test_resposta_escreve_acima_da_conversa_sem_interpretar_html(falso, monkeypatch):
+    liberar("eu@exemplo.com")
+    registro, contexto, criadas = Registro(), Contexto(), []
+    original = falso.Accounts[0].mensagens[0]
+    monkeypatch.setattr(
+        original, "ReplyAll", lambda: criadas.append(Mensagem.ReplyAll(original)) or criadas[-1]
+    )
+    registro.executar("listar_emails", {}, contexto)
+
+    ok, mensagem = registro.executar(
+        "responder_email", {"numero": "1", "corpo": "<b>ok</b>", "todos": "sim"}, contexto, sim
+    )
+
+    assert ok and "copia@exemplo.com" in mensagem
+    assert criadas[0].HTMLBody.startswith("<html><body lang=pt><div>&lt;b&gt;ok")
+    assert criadas[0].salvo
+
+
+def test_texto_do_rascunho_nao_vai_para_o_log():
+    assert resumir_argumentos({"corpo": "segredo do cliente"}) == {"corpo": "<18 caracteres>"}
+
+
+def test_esquema_do_rascunho_lista_as_contas_liberadas():
+    liberar("eu@exemplo.com", "trabalho@empresa.com")
+
+    esquema = next(
+        e["function"] for e in Registro().esquemas() if e["function"]["name"] == "criar_rascunho"
+    )
+
+    assert esquema["parameters"]["properties"]["conta"]["enum"] == [
+        "eu@exemplo.com",
+        "trabalho@empresa.com",
+    ]

@@ -23,9 +23,11 @@ _SEM_AUTORIZACAO = "O usuário não autorizou esta ação. Não tente de novo."
 
 
 def resumir_argumentos(dados: dict) -> dict:
-    """Para o log e a linha do tempo: sem segredos, e o conteúdo de arquivos só pelo tamanho."""
+    """Para log e linha do tempo: sem segredos; texto de arquivo e rascunho só pelo tamanho."""
     return {
-        chave: f"<{len(str(valor))} caracteres>" if chave == "conteudo" else ocultar(str(valor))
+        chave: f"<{len(str(valor))} caracteres>"
+        if chave in ("conteudo", "corpo")
+        else ocultar(str(valor))
         for chave, valor in dados.items()
     }
 
@@ -76,7 +78,7 @@ class Acao:
     obrigatorios: tuple[str, ...] = ()
     comandos: tuple[re.Pattern, ...] = ()  # os grupos nomeados viram argumentos
     exemplo: str = ""
-    preparar: Callable[[dict], tuple[str, str]] | None = None  # (resumo, detalhe)
+    preparar: Callable[[dict, "Contexto"], tuple[str, str]] | None = None  # (resumo, detalhe)
     externo: bool = False  # o resultado é conteúdo de terceiros
     ordem: int = 50
     # Para parâmetros que mudam com o app aberto; vale no lugar de `parametros` no esquema.
@@ -195,7 +197,7 @@ class Registro:
         if acao.preparar is None:
             resumo, detalhe = f"Executar {acao.nome}", repr(dados)
         else:
-            resumo, detalhe = acao.preparar(dados)
+            resumo, detalhe = acao.preparar(dados, contexto)
         oferecer = pode_lembrar(contexto.modo, acao.nivel)
         autorizado, lembrar = confirmar(
             Pergunta(resumo, detalhe, acao.nivel, contexto.modo, oferecer)

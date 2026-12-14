@@ -23,7 +23,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-v2, fase 6 (e-mails): leitura pronta em 2026-12-14; faltam rascunhos (6b) e envio com confirmação (6c).
+v2, fase 6 (e-mails): leitura e rascunhos prontos em 2026-12-14; falta o envio com confirmação (6c).
 
 ## Pendências
 

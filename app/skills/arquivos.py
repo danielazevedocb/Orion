@@ -17,7 +17,7 @@ _CAMINHO = {
 }
 
 
-def _preparar_criacao(args: dict) -> tuple[str, str]:
+def _preparar_criacao(args: dict, _) -> tuple[str, str]:
     conteudo = args.get("conteudo", "")
     destino = arquivos.destino_de_criacao(args["caminho"], conteudo)
     return f"Criar o arquivo {destino}", conteudo

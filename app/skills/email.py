@@ -1,7 +1,8 @@
-"""Habilidade: ler os e-mails das contas liberadas."""
+"""Habilidade: ler os e-mails das contas liberadas e preparar rascunhos."""
 
 import re
 
+from app import config as configuracao
 from app.skills import Acao, Contexto, Habilidade, Nivel
 from app.tools import ErroDeFerramenta, outlook
 
@@ -38,18 +39,82 @@ def _listar(args: dict, contexto: Contexto) -> tuple[bool, str]:
     return True, "\n\n".join(blocos)
 
 
-def _ler(args: dict, contexto: Contexto) -> tuple[bool, str]:
+def _conhecido(args: dict, contexto: Contexto) -> tuple[str, str]:
     numero = args["numero"].strip()
     if numero not in contexto.emails:
         raise ErroDeFerramenta("Não conheço esse número. Liste os e-mails antes.")
-    email = outlook.ler(*contexto.emails[numero])
+    return contexto.emails[numero]
+
+
+def _ler(args: dict, contexto: Contexto) -> tuple[bool, str]:
+    email = outlook.ler(*_conhecido(args, contexto))
+    numero = args["numero"].strip()
     anexos = f"\nAnexos (não abertos): {', '.join(email.anexos)}" if email.anexos else ""
     return True, f"{_cabecalho(email, numero)}\nPara: {email.para}{anexos}\n\n{email.corpo}"
 
 
+def _salvo(rascunho: outlook.Rascunho) -> tuple[bool, str]:
+    copia = f"\nCc: {rascunho.copia}" if rascunho.copia else ""
+    return True, (
+        "Rascunho salvo, não enviado. O usuário revisa e envia pelo Outlook.\n"
+        f"Conta: {rascunho.conta}\nPara: {rascunho.para}{copia}\nAssunto: {rascunho.assunto}"
+    )
+
+
+def _preparar_rascunho(args: dict, _: Contexto) -> tuple[str, str]:
+    conta = outlook.escolher_conta(args.get("conta", ""))
+    para, assunto = outlook.validar_novo(args["para"], args.get("assunto", ""), args["corpo"])
+    detalhe = f"Para: {para}\nAssunto: {assunto}\n\n{args['corpo']}"
+    return f"Salvar um rascunho na conta {conta} (nada é enviado)", detalhe
+
+
+def _criar_rascunho(args: dict, _: Contexto) -> tuple[bool, str]:
+    return _salvo(
+        outlook.criar_rascunho(
+            args.get("conta", ""), args["para"], args.get("assunto", ""), args["corpo"]
+        )
+    )
+
+
+def _a_todos(args: dict) -> bool:
+    return args.get("todos", "").strip().lower() == "sim"
+
+
+def _preparar_resposta(args: dict, contexto: Contexto) -> tuple[str, str]:
+    email = outlook.ler(*_conhecido(args, contexto))
+    corpo = outlook.validar_texto(args["corpo"])
+    quem = "a todos" if _a_todos(args) else "só ao remetente"
+    detalhe = f"De: {email.remetente}\nAssunto: {email.assunto}\nResponder {quem}\n\n{corpo}"
+    return f"Salvar um rascunho de resposta na conta {email.conta} (nada é enviado)", detalhe
+
+
+def _responder(args: dict, contexto: Contexto) -> tuple[bool, str]:
+    conhecido = _conhecido(args, contexto)
+    return _salvo(outlook.responder(*conhecido, args["corpo"], _a_todos(args)))
+
+
+_PARAMETROS_DO_RASCUNHO = {
+    "para": {"type": "string", "description": "Endereços separados por ;"},
+    "assunto": {"type": "string"},
+    "corpo": {"type": "string"},
+    "conta": {"type": "string", "description": "Conta de origem, se houver mais de uma."},
+}
+
+
+def _parametros_do_rascunho() -> dict[str, dict]:
+    """O modelo precisa saber quais contas existem para escolher uma delas."""
+    contas = list(configuracao.carregar().contas_liberadas)
+    if not contas:
+        return _PARAMETROS_DO_RASCUNHO
+    return {
+        **_PARAMETROS_DO_RASCUNHO,
+        "conta": {**_PARAMETROS_DO_RASCUNHO["conta"], "enum": contas},
+    }
+
+
 HABILIDADE = Habilidade(
     "E-mails",
-    "Listar e ler e-mails do Outlook",
+    "Ler e-mails e preparar rascunhos no Outlook",
     (
         Acao(
             nome="listar_emails",
@@ -82,6 +147,34 @@ HABILIDADE = Habilidade(
             exemplo="ler e-mail 1",
             externo=True,
             ordem=41,
+        ),
+        Acao(
+            nome="criar_rascunho",
+            descricao="Salva um e-mail novo nos Rascunhos do Outlook. Não envia. O usuário "
+            "confirma antes. Não invente endereços.",
+            nivel=Nivel.ALTERA,
+            executar=_criar_rascunho,
+            preparar=_preparar_rascunho,
+            parametros=_PARAMETROS_DO_RASCUNHO,
+            parametros_atuais=_parametros_do_rascunho,
+            obrigatorios=("para", "corpo"),
+            ordem=42,
+        ),
+        Acao(
+            nome="responder_email",
+            descricao="Salva nos Rascunhos uma resposta a um e-mail já listado. Não envia. O "
+            "usuário confirma antes.",
+            nivel=Nivel.ALTERA,
+            executar=_responder,
+            preparar=_preparar_resposta,
+            parametros={
+                "numero": {"type": "string"},
+                "corpo": {"type": "string", "description": "Só o texto novo da resposta."},
+                "todos": {"type": "string", "enum": ["nao", "sim"]},
+            },
+            obrigatorios=("numero", "corpo"),
+            externo=True,
+            ordem=43,
         ),
     ),
 )
