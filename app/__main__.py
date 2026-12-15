@@ -44,6 +44,7 @@ def main() -> int:
     janela.abrir_desk_do_dia()
     janela.painel_calendario.iniciar()
     janela.painel_clima.iniciar()
+    janela.iniciar_mcp()
     return app.exec()
 
 

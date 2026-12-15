@@ -1,7 +1,9 @@
-"""Janela de configurações: abas LLM, Segurança, Aparência, Uso e Dados."""
+"""Janela de configurações: abas LLM, Segurança, Integrações, Aparência, Uso e Dados."""
 
+import html
 import logging
 import os
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QRadioButton,
     QScrollArea,
@@ -36,20 +39,27 @@ from PySide6.QtWidgets import (
 from app import config as configuracao
 from app import dados, embeddings, registros, segredos, uso
 from app.config import (
+    ARGUMENTOS_MCP_MAXIMOS,
     ESCALAS,
     IDIOMAS_DA_REUNIAO,
+    NIVEIS_MCP,
+    NOME_MCP,
     NOMES_DE_PERFIL,
     ORCAMENTO_MAXIMO,
     QUADROS,
     RETENCAO_MAXIMA,
     REUNIAO_MINUTOS,
+    SERVIDORES_MCP_MAXIMOS,
     SUGESTOES_DE_MODELO,
+    TEXTO_MCP_MAXIMO,
     Config,
     Perfil,
+    RegraMcp,
+    ServidorMcp,
     erro_na_url,
 )
 from app.llm import testar_conexao, traduzir_erro
-from app.permissoes import MODOS, Modo
+from app.permissoes import MODOS, Modo, Nivel
 from app.tools import ErroDeFerramenta, abrir_app, arquivos, clima, outlook
 from app.voice import reuniao, stt, tts
 
@@ -195,6 +205,11 @@ class CamposDoPerfil(QGroupBox):
         caixa.exec()
         if caixa.clickedButton() is remover:
             self.remover()
+
+
+def _dica(texto: str) -> str:
+    """Tooltip a partir de texto que não é nosso: o Qt trata como HTML o que parece HTML."""
+    return f"<span style='white-space:pre-wrap'>{html.escape(texto)}</span>"
 
 
 def _apoio(texto: str, estilo: str = "apoio") -> QLabel:
@@ -930,6 +945,236 @@ class AbaDados(QWidget):
         layout.addStretch()
 
 
+class DialogoServidor(QDialog):
+    """Nome, programa e argumentos de um servidor MCP. Só o usuário cadastra um."""
+
+    def __init__(self, existentes: tuple[str, ...], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Adicionar servidor MCP")
+        self.setModal(True)
+        self.resize(520, 360)
+        self._existentes = existentes
+        self.nome = QLineEdit()
+        self.nome.setPlaceholderText("curto, em minúsculas: arquivos, github…")
+        self.comando = QLineEdit()
+        self.comando.setPlaceholderText("Programa, por exemplo npx ou C:\\caminho\\servidor.exe")
+        self.argumentos = QPlainTextEdit()
+        self.argumentos.setPlaceholderText("Um argumento por linha")
+        self.recusa = _apoio("", "aviso")
+        self.recusa.hide()
+        formulario = QFormLayout()
+        formulario.addRow("Nome", self.nome)
+        formulario.addRow("Programa", self.comando)
+        formulario.addRow("Argumentos", self.argumentos)
+        adicionar = QPushButton("ADICIONAR")
+        adicionar.setAutoDefault(False)
+        adicionar.clicked.connect(self._conferir)
+        cancelar = QPushButton("CANCELAR")
+        cancelar.setAutoDefault(False)
+        cancelar.clicked.connect(self.reject)
+        rodape = QHBoxLayout()
+        rodape.addStretch()
+        rodape.addWidget(adicionar)
+        rodape.addWidget(cancelar)
+        coluna = QVBoxLayout(self)
+        coluna.addWidget(
+            _apoio(
+                "Um servidor MCP é um programa que roda neste computador e dá novas ferramentas "
+                "ao Orion. Ele tem o mesmo acesso que você tem: adicione só o que você confia."
+            )
+        )
+        coluna.addLayout(formulario)
+        coluna.addWidget(self.recusa)
+        coluna.addLayout(rodape)
+
+    def servidor(self) -> ServidorMcp:
+        linhas = [a.strip() for a in self.argumentos.toPlainText().splitlines() if a.strip()]
+        return ServidorMcp(self.nome.text().strip(), self.comando.text().strip(), tuple(linhas))
+
+    def problema(self) -> str | None:
+        s = self.servidor()
+        if not NOME_MCP.fullmatch(s.nome):
+            return "O nome precisa começar com letra minúscula e ter até 24 letras, números ou _."
+        if s.nome in self._existentes:
+            return "Já existe um servidor com esse nome."
+        if not s.comando or len(s.comando) > TEXTO_MCP_MAXIMO or not s.comando.isprintable():
+            return "Informe o programa a executar."
+        if len(s.argumentos) > ARGUMENTOS_MCP_MAXIMOS or not all(
+            len(a) <= TEXTO_MCP_MAXIMO and a.isprintable() for a in s.argumentos
+        ):
+            return "Argumentos demais ou longos demais."
+        if shutil.which(s.comando) is None:
+            return f"Não achei o programa '{s.comando}' neste computador."
+        return None
+
+    def _conferir(self) -> None:
+        problema = self.problema()
+        self.recusa.setText(f"✖ {problema}" if problema else "")
+        self.recusa.setVisible(problema is not None)
+        if problema:
+            return
+        s = self.servidor()
+        linha = " ".join([s.comando, *s.argumentos])
+        if _confirmar(
+            self,
+            "Adicionar servidor MCP",
+            f"Executar este programa neste computador toda vez que o Orion abrir?\n\n{linha}",
+            "Ele roda com as suas permissões, e o que ele devolver é tratado como dado, nunca "
+            "como instrução. As ferramentas dele começam pedindo confirmação.",
+            "Adicionar",
+        ):
+            self.accept()
+
+
+_NIVEIS_NA_TELA = {
+    "LEITURA": Nivel.LEITURA.value,
+    "ALTERA": Nivel.ALTERA.value,
+    "IRREVERSIVEL": Nivel.IRREVERSIVEL.value,
+}
+
+
+class AbaIntegracoes(QWidget):
+    """Servidores MCP (RF-16) e o nível de cada ferramenta deles."""
+
+    def __init__(self, config: Config, catalogo=lambda: []) -> None:
+        super().__init__()
+        self._catalogo = catalogo
+        self._regras = dict(config.mcp_regras)
+        self._tocadas: set[str] = set()  # só o que o usuário mexeu vira regra
+        self._linhas: list[tuple[str, str, str, QComboBox, QCheckBox]] = []
+
+        servidores = QGroupBox("Servidores MCP")
+        caixa = QVBoxLayout(servidores)
+        caixa.addWidget(
+            _apoio(
+                "Programas que dão ferramentas novas ao Orion. Marcado = inicia com o Orion. "
+                "Mudanças valem depois de SALVAR."
+            )
+        )
+        self.lista = QListWidget()
+        self.lista.setAccessibleName("Servidores MCP")
+        self.lista.setMaximumHeight(110)
+        self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.lista.setTextElideMode(Qt.TextElideMode.ElideRight)  # o tooltip traz o comando todo
+        for s in config.mcp_servidores:
+            self._adicionar(s)
+        caixa.addWidget(self.lista)
+        botoes = QHBoxLayout()
+        self.botao_adicionar = QPushButton("ADICIONAR…")
+        self.botao_adicionar.setAutoDefault(False)
+        self.botao_adicionar.clicked.connect(self.adicionar)
+        self.botao_remover = QPushButton("REMOVER")
+        self.botao_remover.setAutoDefault(False)
+        self.botao_remover.clicked.connect(self.remover)
+        botoes.addWidget(self.botao_adicionar)
+        botoes.addWidget(self.botao_remover)
+        botoes.addStretch()
+        caixa.addLayout(botoes)
+
+        ferramentas = QGroupBox("Ferramentas dos servidores conectados")
+        interno = QVBoxLayout(ferramentas)
+        interno.addWidget(
+            _apoio(
+                "Toda ferramenta nova começa como Altera: o Orion pergunta antes de cada uso. "
+                "Leitura roda sem perguntar; use só se ela nunca altera nada. Se o servidor "
+                "mudar a definição de uma ferramenta, ela volta a Altera."
+            )
+        )
+        self.grade = QGridLayout()
+        interno.addLayout(self.grade)
+        self.vazio = _apoio("")
+        interno.addWidget(self.vazio)
+        self.recarregar()
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(servidores)
+        layout.addWidget(ferramentas, stretch=1)
+
+    # --- servidores ---
+
+    def _adicionar(self, s: ServidorMcp) -> None:
+        linha = " ".join([s.comando, *s.argumentos])
+        item = QListWidgetItem(f"{s.nome}  ·  {linha}")
+        item.setToolTip(_dica(linha))
+        item.setData(Qt.ItemDataRole.UserRole, s)
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setCheckState(Qt.CheckState.Checked if s.ativo else Qt.CheckState.Unchecked)
+        self.lista.addItem(item)
+
+    def adicionar(self) -> None:
+        if self.lista.count() >= SERVIDORES_MCP_MAXIMOS:
+            QMessageBox.information(self, "Servidores MCP", f"O limite é {SERVIDORES_MCP_MAXIMOS}.")
+            return
+        dialogo = DialogoServidor(tuple(s.nome for s in self._servidores_todos()), self)
+        if dialogo.exec() == QDialog.DialogCode.Accepted:
+            self._adicionar(dialogo.servidor())
+        dialogo.deleteLater()
+
+    def remover(self) -> None:
+        for item in self.lista.selectedItems():
+            self.lista.takeItem(self.lista.row(item))
+
+    def _servidores_todos(self) -> list[ServidorMcp]:
+        itens = (self.lista.item(i) for i in range(self.lista.count()))
+        return [
+            replace(i.data(Qt.ItemDataRole.UserRole), ativo=i.checkState() == Qt.CheckState.Checked)
+            for i in itens
+        ]
+
+    def servidores(self) -> tuple[ServidorMcp, ...]:
+        return tuple(self._servidores_todos())
+
+    # --- ferramentas ---
+
+    def recarregar(self) -> None:
+        while self.grade.count():
+            widget = self.grade.takeAt(0).widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._linhas.clear()
+        itens = self._catalogo()
+        self.vazio.setText(
+            ""
+            if itens
+            else "Nenhuma ferramenta conectada. Salve e reabra AJUSTES depois de "
+            "o Orion conectar o servidor."
+        )
+        for n, item in enumerate(itens):
+            nivel = QComboBox()
+            for nome in NIVEIS_MCP:
+                nivel.addItem(_NIVEIS_NA_TELA[nome], nome)
+            regra = self._regras.get(f"{item.servidor}/{item.ferramenta}")
+            valida = regra is not None and regra.impressao == item.impressao
+            nivel.setCurrentIndex(NIVEIS_MCP.index(regra.nivel if valida else item.nivel))
+            ativa = QCheckBox("Ativa")
+            ativa.setChecked(regra.ativa if valida else item.ativa)
+            nome = f"{item.servidor} / {item.ferramenta}"
+            rotulo = QLabel(nome)
+            rotulo.setTextFormat(Qt.TextFormat.PlainText)  # o nome vem do servidor
+            # A descrição também; o tooltip do Qt interpretaria HTML se não a convertêssemos.
+            rotulo.setToolTip(_dica(item.descricao))
+            rotulo.setWordWrap(True)
+            situacao = _apoio("" if valida else "nova ou alterada: revise", "aviso")
+            chave = f"{item.servidor}/{item.ferramenta}"
+            nivel.setAccessibleName(f"Nível de {nome}")
+            ativa.setAccessibleName(f"{nome} ativa")
+            nivel.currentIndexChanged.connect(lambda _, c=chave: self._tocadas.add(c))
+            ativa.toggled.connect(lambda _, c=chave: self._tocadas.add(c))
+            for coluna, widget in enumerate((rotulo, nivel, ativa, situacao)):
+                self.grade.addWidget(widget, n, coluna)
+            self._linhas.append((chave, item.ferramenta, item.impressao, nivel, ativa))
+
+    def regras(self) -> dict[str, RegraMcp]:
+        """As regras de antes, mais as que o usuário mexeu agora, cada uma presa à definição que
+        ele viu. Ferramenta que ele só olhou continua sem regra: salvar outra coisa não a aprova."""
+        regras = dict(self._regras)
+        for chave, _, impressao, nivel, ativa in self._linhas:
+            if chave in self._tocadas:
+                regras[chave] = RegraMcp(nivel.currentData(), ativa.isChecked(), impressao)
+        nomes = {s.nome for s in self._servidores_todos()}
+        return {c: r for c, r in regras.items() if c.partition("/")[0] in nomes}
+
+
 class Configuracoes(QDialog):
     def __init__(self, config: Config, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -965,6 +1210,14 @@ class Configuracoes(QDialog):
         rolagem.setWidget(self.seguranca)
         self.seguranca.setAutoFillBackground(False)  # setWidget liga o fundo cinza do Qt
         abas.addTab(rolagem, "Segurança")
+        gerente = getattr(parent, "gerente", None)
+        self.integracoes = AbaIntegracoes(config, gerente.catalogo if gerente else lambda: [])
+        rolagem_mcp = QScrollArea()
+        rolagem_mcp.setWidgetResizable(True)
+        rolagem_mcp.setFrameShape(QFrame.Shape.NoFrame)
+        rolagem_mcp.setWidget(self.integracoes)
+        self.integracoes.setAutoFillBackground(False)
+        abas.addTab(rolagem_mcp, "Integrações")
         self.aparencia = AbaAparencia(config)
         abas.addTab(self.aparencia, "Aparência")
         self.uso = AbaUso(config)
@@ -1023,6 +1276,8 @@ class Configuracoes(QDialog):
             reuniao_manter_audio=self.seguranca.manter_audio.isChecked(),
             voz_palavra_de_ativacao=self.seguranca.palavra_de_ativacao.isChecked(),
             troca_automatica=self.troca.isChecked(),
+            mcp_servidores=self.integracoes.servidores(),
+            mcp_regras=self.integracoes.regras(),
             orcamento_mensal=self.uso.limite.value(),
             bloquear_no_orcamento=self.uso.bloquear.isChecked(),
         )

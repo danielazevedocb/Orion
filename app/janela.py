@@ -69,6 +69,7 @@ from app.llm import (
     tipo_de_erro,
     traduzir_erro,
 )
+from app.mcp.gerente import Gerente
 from app.metricas import Monitor
 from app.notificacoes import Notificacoes
 from app.paineis import (
@@ -203,6 +204,24 @@ class Pedido(QThread):
         self._decidido.set()
 
 
+class SincroniaMcp(QThread):
+    """Inicia os servidores MCP e lê as ferramentas deles fora da thread da interface."""
+
+    pronta = Signal(list)  # avisos, um por servidor que falhou
+
+    def __init__(self, gerente: Gerente, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._gerente = gerente
+
+    def run(self) -> None:
+        try:
+            avisos = self._gerente.sincronizar(self.isInterruptionRequested)
+        except Exception:
+            log.exception("sincronização MCP falhou")
+            avisos = ["Servidores MCP: falha inesperada. Veja o log."]
+        self.pronta.emit(avisos)
+
+
 class Entrada(QTextEdit):
     enviar = Signal()
 
@@ -227,6 +246,9 @@ class Janela(QWidget):
         self._desk: desk.Resumo | None = None  # o Desk automático do dia, em segundo plano
         self._confirmacao: Confirmacao | None = None
         self.registro = Registro()
+        self.gerente = Gerente(self.registro)  # os servidores só abrem em iniciar_mcp()
+        self._sincronia: SincroniaMcp | None = None
+        self._ressincronizar = False
         self._parcial = ""
         self._perfil_da_resposta = ""  # rótulo da resposta que está chegando
         self._achados: Achados = set()
@@ -941,6 +963,7 @@ class Janela(QWidget):
             self.painel_calendario.atualizar()  # as contas liberadas podem ter mudado
             self.painel_clima.atualizar()  # e a cidade
             self.painel_mapa.atualizar()
+            self.iniciar_mcp()  # servidores adicionados, removidos ou reclassificados
             self._ao_mudar_rede()
             self.entrada.setFocus()
 
@@ -951,6 +974,28 @@ class Janela(QWidget):
         )
         saudacao = f"Olá! Eu sou o Orion. Para começar, experimente:\n{exemplos}"
         self.historico.adicionar("assistant", saudacao, enviar=False)
+
+    def iniciar_mcp(self) -> None:
+        """Conecta os servidores MCP ativos de AJUSTES; sem nenhum, não faz nada."""
+        if self._sincronia is not None:
+            self._ressincronizar = True  # AJUSTES mudou no meio da leitura: refaz ao terminar
+            return
+        ajustes = configuracao.carregar()
+        if not any(s.ativo for s in ajustes.mcp_servidores) and not self.gerente.catalogo():
+            return  # nada a abrir nem a fechar
+        self._sincronia = SincroniaMcp(self.gerente, self)
+        self._sincronia.pronta.connect(self._ao_sincronizar_mcp)
+        self._sincronia.start()
+
+    @Slot(list)
+    def _ao_sincronizar_mcp(self, avisos: list) -> None:
+        self._sincronia.deleteLater()
+        self._sincronia = None
+        for aviso in avisos:
+            self.notificacoes.adicionar("aviso", aviso, "ajustes")
+        if self._ressincronizar:
+            self._ressincronizar = False
+            self.iniciar_mcp()
 
     def abrir_desk_do_dia(self) -> None:
         """Primeira abertura do dia, com e-mail liberado: só o cartão, sem voz nem LLM."""
@@ -1450,6 +1495,10 @@ class Janela(QWidget):
         if self._sondagem is not None:
             self._sondagem.wait()  # limitado pelo timeout do teste
         self.painel_calendario.fechar()
+        if self._sincronia is not None:
+            self._sincronia.requestInterruption()
+            self._sincronia.wait()
+        self.gerente.fechar()  # encerra os servidores MCP e os processos filhos deles
         self.painel_clima.fechar()
         if self._desk is not None:
             self._desk.wait()  # a leitura do Outlook termina sozinha

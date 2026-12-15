@@ -43,6 +43,9 @@ def exportar(config: Config, destino: Path) -> None:
                 "são inválidos ou parecem conter um segredo."
             )
     conteudo = {"formato": FORMATO, "versao": VERSAO, **configuracao.para_dados(config)}
+    # Servidores MCP são programas deste computador: não viajam em arquivo de configuração.
+    conteudo.pop("mcp_servidores", None)
+    conteudo.pop("mcp_regras", None)
     try:
         configuracao.gravar_json(destino, conteudo)
     except OSError as erro:
@@ -99,13 +102,17 @@ def ler_exportacao(origem: Path) -> tuple[Config, list[str]]:
     )
     aceitos = dict(liberados)
     recusadas += [nome for nome in programas if nome not in aceitos]
-    # Um arquivo de fora nunca liga o microfone: quem decide é o usuário, em AJUSTES.
+    # Um arquivo de fora nunca liga o microfone nem inicia programa: quem decide é o usuário, em
+    # AJUSTES. Os servidores MCP daqui ficam como estão; o arquivo não os traz nem os apaga.
+    atual = configuracao.carregar()
     return (
         replace(
             novo,
             pastas_extras=aceitas,
             programas_extras=liberados,
             voz_palavra_de_ativacao=False,
+            mcp_servidores=atual.mcp_servidores,
+            mcp_regras=atual.mcp_regras,
         ),
         recusadas,
     )
@@ -130,6 +137,7 @@ def resumir(novo: Config, recusadas: list[str]) -> str:
     programas = [f"{nome} ({caminho})" for nome, caminho in novo.programas_extras]
     linhas.append(f"Programas liberados: {', '.join(programas) or 'só os padrão'}")
     linhas.append(f"Contas de e-mail liberadas: {', '.join(novo.contas_liberadas) or 'nenhuma'}")
+    linhas.append("Servidores MCP: não são importados; os daqui continuam como estão")
     if recusadas:
         linhas.append(f"Ignorados (não podem ser liberados aqui): {', '.join(recusadas)}")
     return "\n".join(linhas)

@@ -268,7 +268,7 @@ Cartão central na primeira abertura do dia ou por "bom dia":
 - [x] Botão de microfone e estados Ouvindo, Falando, Interrompido
 - [x] Selo de gravação, contorno vermelho e lembrete aos participantes
 - [x] Cartão do Desk diário (blocos Clima, Agenda e E-mails; Tarefas e Lembretes quando houver fonte)
-- [ ] Abas Voz e Integrações nas configurações
+- [ ] Abas Voz e Integrações nas configurações (Integrações feita, só para servidores MCP; faltam a aba Voz, os plugins e a conexão com Outlook e calendário)
 - [x] Painel Cérebro com busca, citação, privado e importar vault
 
 ---

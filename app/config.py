@@ -5,7 +5,7 @@ import logging
 import os
 import re
 import tempfile
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
 
@@ -32,6 +32,38 @@ CIDADE_MAXIMA = 80  # caracteres do nome
 REUNIAO_MINUTOS = (10, 480)  # limite de duração de uma gravação
 REUNIAO_PADRAO_MIN = 180
 IDIOMAS_DA_REUNIAO = ("pt", "en", "es", "auto")
+
+
+# Servidores MCP (RF-16): código que roda neste computador, só o usuário cadastra em AJUSTES.
+SERVIDORES_MCP_MAXIMOS = 10
+ARGUMENTOS_MCP_MAXIMOS = 32
+TEXTO_MCP_MAXIMO = 500
+NOME_MCP = re.compile(r"[a-z][a-z0-9_]{0,23}")
+_IMPRESSAO = re.compile(r"[0-9a-f]{64}")
+NIVEIS_MCP = ("LEITURA", "ALTERA", "IRREVERSIVEL")
+
+
+@dataclass(frozen=True)
+class ServidorMcp:
+    nome: str  # curto, vira parte do nome da ferramenta
+    comando: str
+    argumentos: tuple[str, ...] = ()
+    ativo: bool = True
+
+
+@dataclass(frozen=True)
+class RegraMcp:
+    """O que o usuário decidiu sobre uma ferramenta, valendo só para esta definição dela."""
+
+    nivel: str = "ALTERA"
+    ativa: bool = True
+    impressao: str = ""
+
+
+def _texto_mcp(valor: object, minimo: int = 0) -> bool:
+    return (
+        isinstance(valor, str) and minimo <= len(valor) <= TEXTO_MCP_MAXIMO and valor.isprintable()
+    )
 
 
 @dataclass(frozen=True)
@@ -68,6 +100,8 @@ class Config:
     cidade: str = ""
     cidade_latitude: float | None = None
     cidade_longitude: float | None = None
+    mcp_servidores: tuple[ServidorMcp, ...] = ()
+    mcp_regras: dict[str, RegraMcp] = field(default_factory=dict)  # "servidor/ferramenta"
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -188,11 +222,52 @@ def de_dados(dados: dict) -> Config:
             float(lat),
             float(lon),
         )
+    config.mcp_servidores = _servidores_mcp(dados.get("mcp_servidores"))
+    config.mcp_regras = _regras_mcp(dados.get("mcp_regras"), config.mcp_servidores)
     if isinstance(dados.get("contas_liberadas"), list):
         config.contas_liberadas = tuple(
             c.lower() for c in dados["contas_liberadas"] if isinstance(c, str) and "@" in c
         )[:CONTAS_MAXIMAS]
     return config
+
+
+def _servidores_mcp(bruto: object) -> tuple[ServidorMcp, ...]:
+    servidores: list[ServidorMcp] = []
+    for item in bruto if isinstance(bruto, list) else []:
+        if not isinstance(item, dict):
+            continue
+        nome, comando, argumentos = item.get("nome"), item.get("comando"), item.get("argumentos")
+        if (
+            isinstance(nome, str)
+            and NOME_MCP.fullmatch(nome)
+            and all(s.nome != nome for s in servidores)
+            and _texto_mcp(comando, 1)
+            and isinstance(argumentos, list)
+            and len(argumentos) <= ARGUMENTOS_MCP_MAXIMOS
+            and all(_texto_mcp(a) for a in argumentos)
+            and type(item.get("ativo")) is bool
+        ):
+            servidores.append(ServidorMcp(nome, comando, tuple(argumentos), item["ativo"]))
+    return tuple(servidores[:SERVIDORES_MCP_MAXIMOS])
+
+
+def _regras_mcp(bruto: object, servidores: tuple[ServidorMcp, ...]) -> dict[str, RegraMcp]:
+    nomes = {s.nome for s in servidores}
+    regras: dict[str, RegraMcp] = {}
+    for chave, item in (bruto if isinstance(bruto, dict) else {}).items():
+        servidor, _, _ferramenta = str(chave).partition("/")
+        if (
+            servidor in nomes
+            and _ferramenta
+            and len(chave) <= 200
+            and isinstance(item, dict)
+            and item.get("nivel") in NIVEIS_MCP
+            and type(item.get("ativa")) is bool
+            and isinstance(item.get("impressao"), str)
+            and _IMPRESSAO.fullmatch(item["impressao"])
+        ):
+            regras[chave] = RegraMcp(item["nivel"], item["ativa"], item["impressao"])
+    return regras
 
 
 def para_dados(config: Config) -> dict:
@@ -215,6 +290,8 @@ def para_dados(config: Config) -> dict:
         "cidade": config.cidade,
         "cidade_latitude": config.cidade_latitude,
         "cidade_longitude": config.cidade_longitude,
+        "mcp_servidores": [asdict(s) for s in config.mcp_servidores],
+        "mcp_regras": {chave: asdict(r) for chave, r in config.mcp_regras.items()},
         "troca_automatica": config.troca_automatica,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,
