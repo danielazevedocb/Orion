@@ -43,6 +43,9 @@ class Contexto:
         self.escolhas: dict[str, bool] = {}  # ação → opção marcada no cartão de confirmação
         self.gravador = None  # a janela coloca o gravador de reuniões aqui
         self.processador = None  # e o que transcreve as gravações
+        # O pedido em curso, para ferramentas que falam com o modelo: contar tokens e cancelar.
+        self.ao_consumir: Callable | None = None
+        self.cancelado: Callable[[], bool] = lambda: False
         self.aprovados: dict[str, str] = {}  # rascunho → impressão do que o usuário viu
         self.modo = modo
         self.lembradas: set[str] = set()  # nomes de ações; nunca vai para o disco

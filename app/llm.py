@@ -261,10 +261,26 @@ def resumir_conversa(
     linhas += [f"{autores[m['role']]}: {m['content']}" for m in antigas]
     # O filtro vem antes do corte, para um segredo partido ao meio não escapar.
     conversa = ocultar("\n".join(linhas), set(), conhecidos)[-LIMITE_A_RESUMIR:]
-    mensagens = [{"role": "system", "content": RESUMIR}, {"role": "user", "content": conversa}]
+    return completar(cliente, perfil, RESUMIR, conversa, 400, cancelado, ao_consumir)
+
+
+def completar(
+    cliente: OpenAI,
+    perfil: Perfil,
+    instrucao: str,
+    material: str,
+    limite: int,
+    cancelado: Callable[[], bool] = lambda: False,
+    ao_consumir: AoConsumir | None = None,
+) -> str:
+    """Um pedido sem ferramentas. O `material` já deve estar mascarado por quem chama."""
+    mensagens = [
+        {"role": "system", "content": instrucao},
+        {"role": "user", "content": material},
+    ]
     filtro, texto = FiltroPensamento(), ""
     with cliente.chat.completions.create(
-        messages=mensagens, stream=True, **_parametros(perfil, 400), **_pedir_contagem(perfil)
+        messages=mensagens, stream=True, **_parametros(perfil, limite), **_pedir_contagem(perfil)
     ) as fluxo:
         uso, recebido = None, ""
         try:

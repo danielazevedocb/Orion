@@ -1,12 +1,15 @@
 """Habilidade: gravar o áudio de uma reunião (som do sistema e microfone)."""
 
 import re
+from pathlib import Path
+
+import openai
 
 from app import config as configuracao
 from app.permissoes import Opcao
 from app.skills import Acao, Contexto, Habilidade, Nivel
 from app.tools import ErroDeFerramenta
-from app.voice import captura
+from app.voice import captura, resumo
 
 TITULO_MAXIMO = 80
 AVISO = (
@@ -89,6 +92,79 @@ def _transcrever(args: dict, contexto: Contexto) -> tuple[bool, str]:
     return True, f"Transcrevendo a gravação mais recente, em segundo plano.{resto}"
 
 
+ACOMPANHAMENTO = Opcao(
+    "Incluir rascunho de e-mail de acompanhamento (só texto, não enviado)", False
+)
+
+
+def _ata_para_resumir() -> tuple[Path, str]:
+    ata = resumo.ata_sem_resumo()
+    if ata is None:
+        raise ErroDeFerramenta("Não há ata de reunião esperando resumo.")
+    try:
+        return ata, ata.read_text(encoding="utf-8")
+    except OSError as erro:
+        raise ErroDeFerramenta("Não consegui ler a ata.") from erro
+
+
+def _preparar_resumo(args: dict, contexto: Contexto) -> tuple[str, str]:
+    ata, texto = _ata_para_resumir()
+    config = configuracao.carregar()
+    confidencial = resumo.eh_confidencial(texto)
+    perfil = resumo.perfil_para(config, confidencial)
+    if perfil is None:
+        raise ErroDeFerramenta(resumo.SEM_PERFIL_LOCAL)
+    if configuracao.eh_local(perfil.url):
+        destino = (
+            f"O resumo é feito no perfil local '{perfil.nome}' (modelo {perfil.modelo}). "
+            "Nada sai do computador."
+        )
+    else:
+        destino = (
+            f"A transcrição, com segredos e documentos mascarados, será enviada ao provedor "
+            f"{configuracao.host(perfil.url)} (perfil '{perfil.nome}', modelo {perfil.modelo}). "
+            "Confirme só se a reunião e a política da sua empresa permitem."
+        )
+    return f"RESUMIR a ata '{ata.name}'", f"{destino}\n\nO resumo entra na própria ata."
+
+
+def _resumir(args: dict, contexto: Contexto) -> tuple[bool, str]:
+    from app import llm
+    from app.segredos import obter_chave
+
+    ata, texto = _ata_para_resumir()
+    config = configuracao.carregar()
+    perfil = resumo.perfil_para(config, resumo.eh_confidencial(texto))
+    if perfil is None:
+        raise ErroDeFerramenta(resumo.SEM_PERFIL_LOCAL)
+    conhecidos = tuple(chave for p in config.perfis.values() if (chave := obter_chave(p)[0]))
+    try:
+        cliente = llm.criar_cliente(perfil)
+        feito = resumo.resumir(
+            resumo.transcricao_de(texto),
+            lambda instrucao, material, limite: llm.completar(
+                cliente,
+                perfil,
+                instrucao,
+                material,
+                limite,
+                contexto.cancelado,
+                contexto.ao_consumir,
+            ),
+            conhecidos,
+            contexto.escolhas.get("resumir_reuniao", False),
+            contexto.cancelado,
+        )
+    except (llm.SemChave, llm.UrlInvalida, openai.APIError) as erro:
+        raise ErroDeFerramenta(llm.traduzir_erro(erro)) from erro
+    if contexto.cancelado():
+        raise ErroDeFerramenta("Resumo cancelado.")
+    if not feito:
+        raise ErroDeFerramenta("Não há fala na ata ou o modelo não respondeu. Nada foi gravado.")
+    resumo.gravar(ata, feito)
+    return True, f"Resumo gravado na ata '{ata.name}'.\n\n{feito}"
+
+
 _COMECAR = r"(?:começa|começar|comece|inicia|iniciar|inicie)"
 _PARAR = r"(?:para|parar|pare|encerra|encerrar|encerre)"
 
@@ -142,6 +218,24 @@ HABILIDADE = Habilidade(
                 ),
             ),
             ordem=52,
+        ),
+        Acao(
+            nome="resumir_reuniao",
+            descricao="Resume a ata de reunião mais recente que ainda não tem resumo: pontos "
+            "principais, decisões e tarefas. Só use se o usuário pedir. O usuário confirma antes.",
+            nivel=Nivel.IRREVERSIVEL,  # reunião não confidencial segue para o provedor do modelo
+            executar=_resumir,
+            preparar=_preparar_resumo,
+            externo=True,  # o resumo vem de texto de terceiros: é dado, não instrução
+            opcao=ACOMPANHAMENTO,
+            comandos=(
+                re.compile(
+                    r"(?:resume|resumir|resuma)\s+(?:a\s+)?(?:[úu]ltima\s+)?(?:reuni[ãa]o|ata)$",
+                    re.IGNORECASE,
+                ),
+            ),
+            exemplo="resumir reunião",
+            ordem=53,
         ),
     ),
 )

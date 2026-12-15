@@ -704,6 +704,8 @@ class Janela(QWidget):
             nonlocal historico
             agiu = False  # já houve texto ou ferramenta: refazer duplicaria a ação
             conhecidos = tuple(chave for p in perfis if (chave := obter_chave(p)[0]))
+            self.contexto.ao_consumir = pedido.consumiu.emit
+            self.contexto.cancelado = pedido.isInterruptionRequested
 
             def usar_ferramenta(nome: str, argumentos: str) -> None:
                 nonlocal agiu
@@ -896,6 +898,8 @@ class Janela(QWidget):
 
         def tarefa(pedido: Pedido) -> tuple[bool, str]:
             pedido.usou_ferramenta.emit(nome, argumentos)
+            self.contexto.ao_consumir = pedido.consumiu.emit
+            self.contexto.cancelado = pedido.isInterruptionRequested
             ok, mensagem = self.registro.executar(nome, argumentos, self.contexto, pedido.confirmar)
             pedido.terminou_ferramenta.emit(ok, mensagem)
             return ok, mensagem
