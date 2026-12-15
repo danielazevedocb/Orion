@@ -38,6 +38,9 @@ class Contexto:
     def __init__(self, modo: Modo = Modo.EQUILIBRADO) -> None:
         self.urls: set[str] = set()
         self.emails: dict[str, tuple[str, str]] = {}  # número → (conta, id no Outlook)
+        self.rascunhos: dict[str, tuple[str, str]] = {}  # número → (conta, id no Outlook)
+        self.rascunhos_salvos = 0  # só cresce: um número enviado não volta a ser usado
+        self.aprovados: dict[str, str] = {}  # rascunho → impressão do que o usuário viu
         self.modo = modo
         self.lembradas: set[str] = set()  # nomes de ações; nunca vai para o disco
         self.sem_permissao = False  # o último pedido esbarrou numa pasta não liberada

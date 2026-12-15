@@ -1,4 +1,4 @@
-"""Habilidade: ler os e-mails das contas liberadas e preparar rascunhos."""
+"""Habilidade: ler os e-mails das contas liberadas, rascunhar e enviar."""
 
 import re
 
@@ -53,10 +53,14 @@ def _ler(args: dict, contexto: Contexto) -> tuple[bool, str]:
     return True, f"{_cabecalho(email, numero)}\nPara: {email.para}{anexos}\n\n{email.corpo}"
 
 
-def _salvo(rascunho: outlook.Rascunho) -> tuple[bool, str]:
+def _salvo(rascunho: outlook.Rascunho, contexto: Contexto) -> tuple[bool, str]:
+    contexto.rascunhos_salvos += 1
+    numero = str(contexto.rascunhos_salvos)
+    contexto.rascunhos[numero] = (rascunho.conta, rascunho.id)
     copia = f"\nCc: {rascunho.copia}" if rascunho.copia else ""
     return True, (
-        "Rascunho salvo, não enviado. O usuário revisa e envia pelo Outlook.\n"
+        f"Rascunho {numero} salvo, não enviado. O usuário revisa e envia pelo Outlook, ou "
+        "pede para você enviar.\n"
         f"Conta: {rascunho.conta}\nPara: {rascunho.para}{copia}\nAssunto: {rascunho.assunto}"
     )
 
@@ -68,12 +72,11 @@ def _preparar_rascunho(args: dict, _: Contexto) -> tuple[str, str]:
     return f"Salvar um rascunho na conta {conta} (nada é enviado)", detalhe
 
 
-def _criar_rascunho(args: dict, _: Contexto) -> tuple[bool, str]:
-    return _salvo(
-        outlook.criar_rascunho(
-            args.get("conta", ""), args["para"], args.get("assunto", ""), args["corpo"]
-        )
+def _criar_rascunho(args: dict, contexto: Contexto) -> tuple[bool, str]:
+    rascunho = outlook.criar_rascunho(
+        args.get("conta", ""), args["para"], args.get("assunto", ""), args["corpo"]
     )
+    return _salvo(rascunho, contexto)
 
 
 def _a_todos(args: dict) -> bool:
@@ -90,7 +93,38 @@ def _preparar_resposta(args: dict, contexto: Contexto) -> tuple[str, str]:
 
 def _responder(args: dict, contexto: Contexto) -> tuple[bool, str]:
     conhecido = _conhecido(args, contexto)
-    return _salvo(outlook.responder(*conhecido, args["corpo"], _a_todos(args)))
+    return _salvo(outlook.responder(*conhecido, args["corpo"], _a_todos(args)), contexto)
+
+
+def _do_rascunho(args: dict, contexto: Contexto) -> tuple[str, tuple[str, str]]:
+    numero = args["numero"].strip()
+    if numero not in contexto.rascunhos:
+        raise ErroDeFerramenta("Só envio rascunhos salvos por mim nesta conversa.")
+    return numero, contexto.rascunhos[numero]
+
+
+def _preparar_envio(args: dict, contexto: Contexto) -> tuple[str, str]:
+    numero, (conta, id_do_item) = _do_rascunho(args, contexto)
+    envio = outlook.ler_rascunho(conta, id_do_item)
+    if not envio.para and not envio.copia and not envio.oculta:
+        raise ErroDeFerramenta("O rascunho não tem destinatário.")
+    todos = (*envio.para, *envio.copia, *envio.oculta)
+    if any("@" not in endereco for endereco in todos):
+        raise ErroDeFerramenta("Há destinatário sem endereço de e-mail. Corrija no Outlook.")
+    contexto.aprovados[numero] = envio.impressao
+    quem = ", ".join(envio.para or envio.copia or envio.oculta)
+    return f"ENVIAR este e-mail agora, pela conta {conta}, para {quem}", envio.texto()
+
+
+def _enviar(args: dict, contexto: Contexto) -> tuple[bool, str]:
+    numero, (conta, id_do_item) = _do_rascunho(args, contexto)
+    # Vale para uma confirmação só: um segundo pedido tem de passar pelo cartão de novo.
+    envio = outlook.enviar(conta, id_do_item, contexto.aprovados.pop(numero, None))
+    del contexto.rascunhos[numero]
+    return True, (
+        f"E-mail entregue ao Outlook, conta {conta}, para {'; '.join(envio.para) or 'Cc/Cco'}. "
+        "O Outlook faz o envio; se estiver offline, ele sai ao reconectar."
+    )
 
 
 _PARAMETROS_DO_RASCUNHO = {
@@ -114,7 +148,7 @@ def _parametros_do_rascunho() -> dict[str, dict]:
 
 HABILIDADE = Habilidade(
     "E-mails",
-    "Ler e-mails e preparar rascunhos no Outlook",
+    "Ler, rascunhar e enviar e-mails no Outlook",
     (
         Acao(
             nome="listar_emails",
@@ -175,6 +209,18 @@ HABILIDADE = Habilidade(
             obrigatorios=("numero", "corpo"),
             externo=True,
             ordem=43,
+        ),
+        Acao(
+            nome="enviar_email",
+            descricao="Envia um rascunho salvo por criar_rascunho ou responder_email, pelo número "
+            "dele. Use só quando o usuário pedir para enviar. O usuário confirma o conteúdo exato.",
+            nivel=Nivel.IRREVERSIVEL,
+            executar=_enviar,
+            preparar=_preparar_envio,
+            parametros={"numero": {"type": "string", "description": "Número do rascunho."}},
+            obrigatorios=("numero",),
+            exemplo="",
+            ordem=44,
         ),
     ),
 )

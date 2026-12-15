@@ -1,16 +1,17 @@
-"""Ferramenta e-mails: lê e grava rascunhos no Outlook clássico por COM. Nada é enviado.
+"""Ferramenta e-mails: lê, grava rascunhos e envia, pelo Outlook clássico (COM).
 
 Só as contas liberadas em AJUSTES aparecem. Os objetos COM vivem dentro de uma única chamada:
 cada pedido roda numa thread nova.
 """
 
 import gc
+import hashlib
 import html
 import logging
 import re
 from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from app import config as configuracao
@@ -22,6 +23,8 @@ CAIXA_DE_ENTRADA = 6  # olFolderInbox
 PASTA_DE_RASCUNHOS = 16  # olFolderDrafts
 NOVO_EMAIL = 0  # olMailItem
 TEXTO_PURO = 1  # olFormatPlain
+_SMTP = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E"  # PR_SMTP_ADDRESS
+PARA, COPIA, OCULTA = 1, 2, 3  # olTo, olCC, olBCC
 _DEFINIR_CONTA = 64209  # dispid de SendUsingAccount; a atribuição comum é ignorada
 ITEM_DE_EMAIL = 43  # olMail; convites e recibos têm outra classe
 PERIODOS = ("hoje", "semana", "recentes")
@@ -178,6 +181,7 @@ class Rascunho:
     para: str
     copia: str
     assunto: str
+    id: str = ""  # no Outlook; não vai ao modelo
 
 
 def validar_texto(corpo: str) -> str:
@@ -216,17 +220,18 @@ def _usar_conta(mensagem, conta) -> None:
     mensagem._oleobj_.Invoke(_DEFINIR_CONTA, 0, 8, 0, conta)
 
 
-def _guardar(mensagem, conta) -> None:
-    """Salva nos Rascunhos da própria conta: o Outlook usa os da conta padrão."""
+def _guardar(mensagem, conta) -> str:
+    """Salva nos Rascunhos da própria conta (o Outlook usa os da conta padrão); devolve o id."""
     rascunhos = conta.DeliveryStore.GetDefaultFolder(PASTA_DE_RASCUNHOS)
     _usar_conta(mensagem, conta)
     mensagem.Save()
     if mensagem.Parent.EntryID != rascunhos.EntryID:
-        mensagem.Move(rascunhos)
+        mensagem = mensagem.Move(rascunhos)  # o item movido tem outro id
+    return mensagem.EntryID
 
 
-def _resumo(conta: str, mensagem) -> Rascunho:
-    return Rascunho(conta, _linha(mensagem.To), _linha(mensagem.CC), _linha(mensagem.Subject))
+def _resumo(conta: str, mensagem, id: str) -> Rascunho:
+    return Rascunho(conta, _linha(mensagem.To), _linha(mensagem.CC), _linha(mensagem.Subject), id)
 
 
 def criar_rascunho(conta: str, para: str, assunto: str, corpo: str) -> Rascunho:
@@ -240,9 +245,8 @@ def criar_rascunho(conta: str, para: str, assunto: str, corpo: str) -> Rascunho:
         pasta = dados.DeliveryStore.GetDefaultFolder(PASTA_DE_RASCUNHOS)
         mensagem = pasta.Items.Add(NOVO_EMAIL)
         mensagem.To, mensagem.Subject, mensagem.Body = para, assunto, corpo
-        resumo = _resumo(conta, mensagem)
-        _guardar(mensagem, dados)
-        return resumo
+        antes = _resumo(conta, mensagem, "")
+        return replace(antes, id=_guardar(mensagem, dados))
 
     return _no_outlook(tarefa)
 
@@ -270,8 +274,123 @@ def responder(conta: str, id_do_item: str, corpo: str, todos: bool = False) -> R
         item = outlook.GetItemFromID(id_do_item, dados.DeliveryStore.StoreID)
         resposta = item.ReplyAll() if todos else item.Reply()
         _escrever_acima(resposta, corpo)
-        resumo = _resumo(conta, resposta)
-        _guardar(resposta, dados)
-        return resumo
+        antes = _resumo(conta, resposta, "")
+        return replace(antes, id=_guardar(resposta, dados))
+
+    return _no_outlook(tarefa)
+
+
+@dataclass(frozen=True)
+class Envio:
+    """O que vai sair, lido do próprio Outlook: o cartão mostra isto, nunca o pedido do modelo."""
+
+    conta: str
+    para: tuple[str, ...]
+    copia: tuple[str, ...]
+    oculta: tuple[str, ...]
+    assunto: str
+    corpo: str
+    anexos: tuple[str, ...]
+    impressao: str  # muda se qualquer parte mudar, inclusive o HTML que o cartão não mostra
+
+    def texto(self) -> str:
+        def linha(rotulo: str, itens: tuple[str, ...]) -> str:
+            return f"{rotulo}: {'; '.join(itens)}\n" if itens else ""
+
+        corpo = self.corpo[:CORPO_MAXIMO]
+        corte = "\n[…texto cortado nesta tela; o e-mail vai inteiro]" if corpo != self.corpo else ""
+        return (
+            f"De: {self.conta}\n{linha('Para', self.para)}{linha('Cc', self.copia)}"
+            f"{linha('Cco', self.oculta)}Assunto: {self.assunto}\n"
+            f"{linha('Anexos', self.anexos)}\n{corpo}{corte}"
+        )
+
+
+def _endereco(destinatario) -> str:
+    """O endereço SMTP de verdade, não o nome de exibição, que qualquer um pode escolher."""
+    try:
+        endereco = str(destinatario.PropertyAccessor.GetProperty(_SMTP))
+    except Exception:
+        endereco = str(destinatario.Address or "")
+    nome = _linha(destinatario.Name)
+    endereco = _linha(endereco).lower()
+    if not endereco:
+        raise ErroDeFerramenta("Há destinatário sem endereço de e-mail. Corrija no Outlook.")
+    return endereco if not nome or nome.lower() == endereco else f"{nome} <{endereco}>"
+
+
+def _lido(conta: str, rascunho) -> Envio:
+    # Resolve antes de ler: um destinatário ainda não resolvido não tem endereço, e o que o
+    # cartão mostra tem de ser o que o Outlook vai usar ao enviar.
+    if not rascunho.Recipients.ResolveAll():
+        raise ErroDeFerramenta("O Outlook não reconheceu um destinatário. Corrija no Outlook.")
+    grupos: dict[int, list[str]] = {PARA: [], COPIA: [], OCULTA: []}
+    destinatarios = rascunho.Recipients
+    for n in range(1, destinatarios.Count + 1):
+        item = destinatarios.Item(n)
+        grupos.setdefault(item.Type, []).append(_endereco(item))
+    anexos = rascunho.Attachments
+    nomes = tuple(
+        f"{_linha(anexos.Item(n).FileName)} ({anexos.Item(n).Size} bytes)"
+        for n in range(1, anexos.Count + 1)
+    )
+    corpo, assunto = str(rascunho.Body or ""), _linha(rascunho.Subject)
+    partes = [conta, assunto, corpo, str(rascunho.HTMLBody or ""), *nomes]
+    partes += [f"{tipo}:{'|'.join(itens)}" for tipo, itens in sorted(grupos.items())]
+    impressao = hashlib.sha256("\0".join(partes).encode("utf-8", "surrogatepass")).hexdigest()
+    return Envio(
+        conta,
+        tuple(grupos[PARA]),
+        tuple(grupos[COPIA]),
+        tuple(grupos[OCULTA]),
+        assunto,
+        corpo,
+        nomes,
+        impressao,
+    )
+
+
+def _rascunho_da_conta(outlook, conta: str, id_do_item: str):
+    """O rascunho, desde que ainda esteja nos Rascunhos da conta liberada e não enviado."""
+    dados = _liberadas(outlook).get(conta)
+    if dados is None:
+        raise ErroDeFerramenta("A conta deste rascunho não está mais liberada.")
+    try:
+        item = outlook.GetItemFromID(id_do_item, dados.DeliveryStore.StoreID)
+        pasta = dados.DeliveryStore.GetDefaultFolder(PASTA_DE_RASCUNHOS)
+        valido = item.Parent.EntryID == pasta.EntryID and not item.Sent
+    except ErroDeFerramenta:
+        raise
+    except Exception:
+        valido = False
+    if not valido:
+        raise ErroDeFerramenta("O rascunho não está mais nos Rascunhos. Nada foi enviado.")
+    return dados, item
+
+
+def ler_rascunho(conta: str, id_do_item: str) -> Envio:
+    def tarefa(outlook) -> Envio:
+        _, item = _rascunho_da_conta(outlook, conta, id_do_item)
+        return _lido(conta, item)
+
+    return _no_outlook(tarefa)
+
+
+def enviar(conta: str, id_do_item: str, aprovada: str | None) -> Envio:
+    """Envia só se o rascunho continua igual ao que o usuário viu e confirmou."""
+    if not aprovada:
+        raise ErroDeFerramenta("Este envio não foi confirmado. Nada foi enviado.")
+
+    def tarefa(outlook) -> Envio:
+        dados, item = _rascunho_da_conta(outlook, conta, id_do_item)
+        envio = _lido(conta, item)
+        if envio.impressao != aprovada:
+            raise ErroDeFerramenta("O rascunho mudou depois da confirmação. Nada foi enviado.")
+        _usar_conta(item, dados)
+        usada = item.SendUsingAccount
+        if not usada or str(usada.SmtpAddress).lower() != conta:
+            raise ErroDeFerramenta("Não consegui definir a conta de envio. Nada foi enviado.")
+        item.Send()
+        return envio
 
     return _no_outlook(tarefa)

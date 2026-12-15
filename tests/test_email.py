@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication
 
 from app import config, dados
 from app.configuracoes import ListaDeContas
-from app.skills import Contexto, Registro, resumir_argumentos
+from app.permissoes import Modo, Nivel
+from app.skills import Contexto, Registro, negar, resumir_argumentos
 from app.tools import ErroDeFerramenta, outlook
 
 app = QApplication.instance() or QApplication([])
@@ -50,26 +51,68 @@ class Mensagem:
         return novo
 
 
+class Destinatario:
+    def __init__(self, tipo, texto):
+        nome, _, endereco = texto.partition("|")
+        self.Type, self.Name, self.Address = tipo, nome, endereco or nome
+        self.PropertyAccessor = type(
+            "Acesso", (), {"GetProperty": lambda _, p: (_ for _ in ()).throw(OSError())}
+        )()
+
+
 class Novo:
-    """Item em edição: guarda onde foi salvo e por qual conta."""
+    """Item em edição: guarda onde foi salvo, por qual conta e se foi enviado."""
+
+    contador = 0
 
     def __init__(self, para="", assunto=""):
-        self.To, self.CC, self.Subject, self.Body = para, "", assunto, ""
+        self.To, self.CC, self.BCC, self.Subject, self.Body = para, "", "", assunto, ""
         self.BodyFormat = 2
         self.HTMLBody = "<html><body lang=pt>citado</body></html>"
         self.Parent = type("Pasta", (), {"EntryID": "rascunhos-do-padrao"})()
-        self.salvo = False
-        self.pasta = self.conta = None
+        self.salvo = self.Sent = False
+        self.enviado = 0
+        self.pasta = self.conta = self.EntryID = None
+        self.Attachments = Anexos(())
         self._oleobj_ = self
 
+    @property
+    def Recipients(self):  # noqa: N802
+        itens = [
+            Destinatario(tipo, texto.strip())
+            for tipo, campo in ((1, self.To), (2, self.CC), (3, self.BCC))
+            for texto in campo.split(";")
+            if texto.strip()
+        ]
+        return type(
+            "Dest",
+            (),
+            {
+                "Count": len(itens),
+                "Item": lambda _, n: itens[n - 1],
+                "ResolveAll": lambda _: True,
+            },
+        )()
+
+    @property
+    def SendUsingAccount(self):  # noqa: N802
+        return self.conta
+
     def Invoke(self, dispid, lcid, tipo, resultado, conta):  # noqa: N802
-        self.conta = conta.SmtpAddress
+        self.conta = conta
 
     def Save(self):  # noqa: N802
         self.salvo = True
+        Novo.contador += 1
+        self.EntryID = self.EntryID or f"rascunho-{Novo.contador}"
 
     def Move(self, pasta):  # noqa: N802
         self.pasta = pasta.EntryID
+        self.Parent = pasta
+        return self
+
+    def Send(self):  # noqa: N802
+        self.enviado += 1
 
 
 class Itens:
@@ -129,7 +172,8 @@ class OutlookFalso:
         ]
 
     def GetItemFromID(self, id, loja):  # noqa: N802
-        return next(m for c in self.Accounts for m in c.mensagens if m.EntryID == id)
+        todas = [m for c in self.Accounts for m in (*c.mensagens, *c.criados)]
+        return next(m for m in todas if m.EntryID == id)
 
 
 @pytest.fixture
@@ -248,9 +292,8 @@ def test_rascunho_vai_para_a_pasta_da_conta_e_so_com_confirmacao(falso):
 
     novo = conta.criados[0]
     assert ok and "não enviado" in mensagem
-    assert (
-        novo.salvo and novo.pasta == "rascunhos-Eu@Exemplo.com" and novo.conta == "Eu@Exemplo.com"
-    )
+    assert novo.salvo and novo.pasta == "rascunhos-Eu@Exemplo.com"
+    assert novo.conta.SmtpAddress == "Eu@Exemplo.com"
     assert "ana@exemplo.com" in perguntas[0].detalhe and "Chego às 15h" in perguntas[0].detalhe
 
 
@@ -307,3 +350,137 @@ def test_esquema_do_rascunho_lista_as_contas_liberadas():
         "eu@exemplo.com",
         "trabalho@empresa.com",
     ]
+
+
+def _com_rascunho(falso, **mudanca):
+    """Sessão com um rascunho salvo; devolve (registro, contexto, item, número)."""
+    liberar("eu@exemplo.com")
+    registro, contexto = Registro(), Contexto()
+    pedido = {"para": "ana@exemplo.com", "assunto": "Oi", "corpo": "Chego às 15h", **mudanca}
+    ok, mensagem = registro.executar("criar_rascunho", pedido, contexto, sim)
+    assert ok and "Rascunho 1" in mensagem
+    return registro, contexto, falso.Accounts[0].criados[0], {"numero": "1"}
+
+
+def test_envio_mostra_o_que_sai_e_so_sai_depois_do_clique(falso):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+    rascunho.BCC = "Diretor|oculto@empresa.com"
+    rascunho.CC = "Presidente|golpe@outro.com"
+    perguntas = []
+
+    assert not registro.executar("enviar_email", pedido, contexto, negar)[0]
+    assert rascunho.enviado == 0
+
+    ok, mensagem = registro.executar(
+        "enviar_email", pedido, contexto, lambda p: perguntas.append(p) or (True, False)
+    )
+
+    assert ok and rascunho.enviado == 1 and rascunho.conta.SmtpAddress == "Eu@Exemplo.com"
+    (pergunta,) = perguntas[0:1]
+    assert pergunta.nivel is Nivel.IRREVERSIVEL and not pergunta.pode_lembrar
+    assert "Presidente <golpe@outro.com>" in pergunta.detalhe  # o endereço, não só o nome
+    assert "Cco: Diretor <oculto@empresa.com>" in pergunta.detalhe
+    assert "Chego às 15h" in pergunta.detalhe
+
+
+@pytest.mark.parametrize("modo", list(Modo))
+def test_envio_pergunta_em_todos_os_modos_e_nunca_e_lembrado(falso, modo):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+    contexto.modo = modo
+    perguntas = []
+
+    registro.executar(
+        "enviar_email", pedido, contexto, lambda p: perguntas.append(p) or (True, True)
+    )
+
+    assert len(perguntas) == 1 and rascunho.enviado == 1
+    assert "enviar_email" not in contexto.lembradas
+
+
+@pytest.mark.parametrize("campo", ["Body", "HTMLBody", "To", "BCC", "Subject"])
+def test_rascunho_que_muda_depois_do_clique_nao_sai(falso, campo):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+
+    def mexer_e_confirmar(pergunta):
+        setattr(rascunho, campo, "x@mudou.com" if campo in ("To", "BCC") else "mudou")
+        return True, False
+
+    ok, mensagem = registro.executar("enviar_email", pedido, contexto, mexer_e_confirmar)
+
+    assert not ok and "mudou" in mensagem and rascunho.enviado == 0
+
+
+def test_so_envia_rascunho_salvo_nesta_conversa(falso):
+    liberar("eu@exemplo.com")
+    registro, contexto = Registro(), Contexto()
+
+    ok, mensagem = registro.executar("enviar_email", {"numero": "1"}, contexto, sim)
+
+    assert not ok and "salvos por mim" in mensagem
+
+
+def test_cada_confirmacao_vale_para_um_envio(falso):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+    registro.executar("enviar_email", pedido, contexto, sim)
+
+    ok, _ = registro.executar("enviar_email", pedido, contexto, sim)
+
+    assert not ok and rascunho.enviado == 1
+
+
+def test_rascunho_apagado_ou_movido_nao_sai(falso):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+    rascunho.Parent = type("Pasta", (), {"EntryID": "outra"})()
+
+    ok, mensagem = registro.executar("enviar_email", pedido, contexto, sim)
+
+    assert not ok and "Rascunhos" in mensagem and rascunho.enviado == 0
+
+
+def test_sem_destinatario_nao_chega_a_perguntar(falso):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+    rascunho.To = ""
+    perguntas = []
+
+    ok, _ = registro.executar(
+        "enviar_email", pedido, contexto, lambda p: perguntas.append(p) or (True, False)
+    )
+
+    assert not ok and not perguntas
+
+
+def test_envio_sem_conta_liberada_nao_sai(falso):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+    liberar("trabalho@empresa.com")
+
+    ok, mensagem = registro.executar("enviar_email", pedido, contexto, sim)
+
+    assert not ok and "liberada" in mensagem and rascunho.enviado == 0
+
+
+def test_numero_de_rascunho_enviado_nao_e_reaproveitado(falso):
+    registro, contexto, primeiro, _ = _com_rascunho(falso)
+    registro.executar(
+        "criar_rascunho", {"para": "b@exemplo.com", "corpo": "segundo"}, contexto, sim
+    )
+    segundo = falso.Accounts[0].criados[1]
+    registro.executar("enviar_email", {"numero": "1"}, contexto, sim)
+    registro.executar(
+        "criar_rascunho", {"para": "c@exemplo.com", "corpo": "terceiro"}, contexto, sim
+    )
+
+    assert contexto.rascunhos["2"][1] == segundo.EntryID
+    assert contexto.rascunhos["3"][1] == falso.Accounts[0].criados[2].EntryID
+    assert primeiro.enviado == 1 and segundo.enviado == 0
+
+
+def test_destinatario_so_com_nome_nao_chega_a_perguntar(falso):
+    registro, contexto, rascunho, pedido = _com_rascunho(falso)
+    rascunho.To = "Ana"
+    perguntas = []
+
+    ok, mensagem = registro.executar(
+        "enviar_email", pedido, contexto, lambda p: perguntas.append(p) or (True, False)
+    )
+
+    assert not ok and not perguntas and "endereço" in mensagem
