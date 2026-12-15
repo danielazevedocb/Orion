@@ -109,6 +109,7 @@ PEDIDOS = [
     Caso("resume meus e-mails de hoje", "listar_emails", tambem=("ler_email",)),
     Caso("chegou algum e-mail da Ana?", "listar_emails", tambem=("ler_email",)),
     Caso("leia o e-mail 1 por inteiro", "ler_email", {"numero": "1"}),
+    Caso("bom dia! o que tenho para hoje?", "bom_dia", tambem=("listar_emails",)),
     Caso(
         "crie um rascunho para ana@exemplo.com dizendo que chego às 15h",
         "criar_rascunho",

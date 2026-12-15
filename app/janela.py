@@ -48,12 +48,13 @@ from PySide6.QtWidgets import (
 )
 
 from app import config as configuracao
-from app import rede, tema, uso
+from app import desk, rede, tema, uso
 from app.avisos import Cartao
 from app.cabeca import Cabeca
 from app.config import NOMES_DE_PERFIL, Perfil, eh_local, host
 from app.configuracoes import Configuracoes
 from app.confirmacao import Confirmacao
+from app.desk import CartaoDesk
 from app.filtro import Achados, frase, ocultar, resumir
 from app.historico import Historico, cortar_resumo, mensagem_de_resumo
 from app.linha_do_tempo import LinhaDoTempo
@@ -220,6 +221,7 @@ class Janela(QWidget):
         self.resize(QSize(1280, 720).boundedTo(self.screen().availableSize()))
         self.setStyleSheet(tema.folha_de_estilo())
         self._pedido: Pedido | None = None
+        self._desk: desk.Resumo | None = None  # o Desk automático do dia, em segundo plano
         self._confirmacao: Confirmacao | None = None
         self.registro = Registro()
         self._parcial = ""
@@ -442,6 +444,9 @@ class Janela(QWidget):
         centro.addWidget(self.cabeca, stretch=1)
         centro.addWidget(self.cartao_de_limite)
         centro.addWidget(self.cartao_de_permissao)
+        self.cartao_do_desk = CartaoDesk()
+        self.cartao_do_desk.ler.connect(self._ler_o_desk)
+        centro.addWidget(self.cartao_do_desk)
         centro.addWidget(self.historico)
 
         direita = QVBoxLayout()
@@ -930,6 +935,30 @@ class Janela(QWidget):
         saudacao = f"Olá! Eu sou o Orion. Para começar, experimente:\n{exemplos}"
         self.historico.adicionar("assistant", saudacao, enviar=False)
 
+    def abrir_desk_do_dia(self) -> None:
+        """Primeira abertura do dia, com e-mail liberado: só o cartão, sem voz nem LLM."""
+        if self._desk is not None or not desk.primeira_do_dia(self.config):
+            return
+        self._desk = desk.Resumo(self.registro, self.contexto, self)
+        self._desk.pronto.connect(self._ao_gerar_o_desk)
+        self._desk.start()
+
+    @Slot(bool, str)
+    def _ao_gerar_o_desk(self, ok: bool, texto: str) -> None:
+        self._desk.deleteLater()
+        self._desk = None
+        if ok:
+            # Só depois de gerar: com o Outlook fechado, a próxima abertura tenta de novo.
+            desk.marcar_o_dia(self.config)
+            self.cartao_do_desk.mostrar(texto)
+
+    def _ler_o_desk(self, texto: str) -> None:
+        if self.falante.estado().fase not in ("pronta", "falando"):
+            self.notificacoes.adicionar("aviso", "Ligue a voz (botão VOZ) para ler o Desk.")
+            return
+        self._cortar_fala()
+        self.falante.falar(texto)
+
     def _ao_importar(self) -> None:
         self.botoes_de_perfil[self.config.ativo].setChecked(True)
         self.contexto.lembradas.clear()  # o modo de confirmação pode ter mudado
@@ -1000,6 +1029,8 @@ class Janela(QWidget):
                 "e repita o pedido.",
                 "LIBERAR PASTA…",
             )
+        if ok and self._ferramenta == "bom_dia":
+            self.cartao_do_desk.mostrar(resultado)
         self.cabeca.pulsar(ok)
         self._executou = True
         passo = next(
@@ -1401,6 +1432,8 @@ class Janela(QWidget):
             self._pedido.wait()  # limitado pelo timeout do cliente HTTP
         if self._sondagem is not None:
             self._sondagem.wait()  # limitado pelo timeout do teste
+        if self._desk is not None:
+            self._desk.wait()  # a leitura do Outlook termina sozinha
         # Primeiro o processador: parar a gravação abaixo não pode disparar uma transcrição.
         if self.processador.estado().fase != "ocioso":
             self.hide()  # carregar o modelo não se interrompe; a espera não precisa aparecer

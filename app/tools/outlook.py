@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 
 CAIXA_DE_ENTRADA = 6  # olFolderInbox
 PASTA_DE_RASCUNHOS = 16  # olFolderDrafts
+PASTA_DA_AGENDA = 9  # olFolderCalendar
 NOVO_EMAIL = 0  # olMailItem
 TEXTO_PURO = 1  # olFormatPlain
 _SMTP = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E"  # PR_SMTP_ADDRESS
@@ -160,6 +161,47 @@ def listar(periodo: str = "hoje", agora: datetime | None = None) -> list[Email]:
                     da_conta += 1
                 item = itens.GetNext()
         return sorted(achados, key=lambda e: e.quando, reverse=True)
+
+    return _no_outlook(tarefa)
+
+
+@dataclass(frozen=True)
+class Compromisso:
+    conta: str
+    inicio: datetime
+    fim: datetime
+    assunto: str
+    local: str
+    dia_inteiro: bool
+
+
+def agenda(dia: datetime | None = None) -> list[Compromisso]:
+    """Compromissos do dia nas contas liberadas, em ordem de início; sem corpo nem convidados."""
+    inicio = (dia or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+    fim = inicio + timedelta(days=1)
+
+    def tarefa(outlook) -> list[Compromisso]:
+        achados = []
+        for conta, dados in _liberadas(outlook).items():
+            itens = dados.DeliveryStore.GetDefaultFolder(PASTA_DA_AGENDA).Items
+            itens.Sort("[Start]")
+            itens.IncludeRecurrences = True  # só depois de ordenar; sem isso, repetições somem
+            # Formato americano: o Restrict do Outlook o aceita em qualquer idioma do Windows.
+            filtro = f"[Start] < '{fim:%m/%d/%Y %I:%M %p}' AND [End] > '{inicio:%m/%d/%Y %I:%M %p}'"
+            for item in itens.Restrict(filtro):
+                achados.append(
+                    Compromisso(
+                        conta,
+                        item.Start.replace(tzinfo=None),
+                        item.End.replace(tzinfo=None),
+                        _linha(item.Subject) or "(sem título)",
+                        _linha(item.Location),
+                        bool(item.AllDayEvent),
+                    )
+                )
+                if len(achados) >= MAXIMO_POR_CONTA * 2:
+                    break
+        return sorted(achados, key=lambda c: (not c.dia_inteiro, c.inicio))
 
     return _no_outlook(tarefa)
 

@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import tempfile
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path, PureWindowsPath
@@ -61,6 +62,7 @@ class Config:
     reuniao_manter_audio: bool = False  # o áudio bruto some depois de transcrito
     # Microfone aberto, com a voz ligada, até ouvir "Orion". Nunca vem de um arquivo importado.
     voz_palavra_de_ativacao: bool = False
+    desk_ultimo_dia: str = ""  # AAAA-MM-DD do último Desk aberto sozinho
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -162,6 +164,9 @@ def de_dados(dados: dict) -> Config:
         config.reuniao_manter_audio = dados["reuniao_manter_audio"]
     if type(dados.get("voz_palavra_de_ativacao")) is bool:
         config.voz_palavra_de_ativacao = dados["voz_palavra_de_ativacao"]
+    ultimo = dados.get("desk_ultimo_dia")
+    if isinstance(ultimo, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", ultimo):
+        config.desk_ultimo_dia = ultimo
     if isinstance(dados.get("contas_liberadas"), list):
         config.contas_liberadas = tuple(
             c.lower() for c in dados["contas_liberadas"] if isinstance(c, str) and "@" in c
@@ -185,6 +190,7 @@ def para_dados(config: Config) -> dict:
         "reuniao_idioma": config.reuniao_idioma,
         "reuniao_manter_audio": config.reuniao_manter_audio,
         "voz_palavra_de_ativacao": config.voz_palavra_de_ativacao,
+        "desk_ultimo_dia": config.desk_ultimo_dia,
         "troca_automatica": config.troca_automatica,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,

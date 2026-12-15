@@ -267,7 +267,7 @@ Cartão central na primeira abertura do dia ou por "bom dia":
 - [ ] Seletor com modo AUTO
 - [x] Botão de microfone e estados Ouvindo, Falando, Interrompido
 - [x] Selo de gravação, contorno vermelho e lembrete aos participantes
-- [ ] Cartão do Desk diário
+- [x] Cartão do Desk diário (blocos Agenda e E-mails; Clima, Tarefas e Lembretes quando houver fonte)
 - [ ] Abas Voz e Integrações nas configurações
 - [x] Painel Cérebro com busca, citação, privado e importar vault
 

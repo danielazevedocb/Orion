@@ -63,6 +63,7 @@ QLabel#status, QLabel#tituloPainel {{ color: {TEXTO_SECUNDARIO};
 
 QFrame#painel {{ background: {painel}; border: 1px solid {borda}; border-radius: 10px; }}
 QFrame#cartao {{ background: {painel}; border: 1px solid {WARN}; border-radius: 10px; }}
+QFrame#desk {{ background: {painel}; border: 1px solid {ACCENT}; border-radius: 10px; }}
 QFrame#linha {{ background: {ACCENT_FRACO}; border: none; }}
 QLabel#valorGrande {{ color: {TEXTO}; font-family: "{FONTE_TITULO}"; font-size: 28px;
     font-weight: 600; }}

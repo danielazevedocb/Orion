@@ -41,6 +41,7 @@ def main() -> int:
     janela.show()
     if saudar:
         janela.saudar()
+    janela.abrir_desk_do_dia()
     return app.exec()
 
 
