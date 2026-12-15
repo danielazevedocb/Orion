@@ -373,9 +373,13 @@ class BuscaDeContas(QThread):
 class BaixaDoModelo(QThread):
     terminou = Signal(str)  # mensagem de erro; vazia quando deu certo
 
+    def __init__(self, parent=None, voz: bool = False) -> None:
+        super().__init__(parent)
+        self.voz = voz  # o modelo menor da voz ao vivo, em vez do das reuniões
+
     def run(self) -> None:
         try:
-            stt.baixar_modelo()
+            (stt.baixar_voz if self.voz else stt.baixar_modelo)()
         except stt.ErroDeVoz as erro:
             self.terminou.emit(str(erro))
         else:
@@ -447,7 +451,30 @@ class AbaSeguranca(QWidget):
         self.estado_do_modelo.setText(f"Modelo de voz: {texto}. Fica em {stt.pasta_dos_modelos()}.")
 
     def baixando(self) -> bool:
-        return self.baixa is not None and self.baixa.isRunning()
+        return any(b is not None and b.isRunning() for b in (self.baixa, self.baixa_voz))
+
+    def _mostrar_voz(self) -> None:
+        baixado = stt.voz_baixada()
+        self.botao_voz.setVisible(not baixado)
+        texto = "baixado e pronto" if baixado else "ainda não baixado; a voz ao vivo precisa dele"
+        self.estado_da_voz.setText(
+            f"Modelo da voz ao vivo: {texto}. Fica em {stt.pasta_dos_modelos()}."
+        )
+
+    def _baixar_voz(self) -> None:
+        self.botao_voz.setEnabled(False)
+        self.estado_da_voz.setText("Baixando o modelo da voz ao vivo… isto leva alguns minutos.")
+        self.baixa_voz = BaixaDoModelo(self, voz=True)
+        self.baixa_voz.terminou.connect(self._ao_baixar_voz)
+        self.baixa_voz.start()
+
+    @Slot(str)
+    def _ao_baixar_voz(self, erro: str) -> None:
+        self.botao_voz.setEnabled(True)
+        if erro:
+            self.estado_da_voz.setText(f"✖ {erro}")
+        else:
+            self._mostrar_voz()
 
     def _baixar_modelo(self) -> None:
         self.botao_modelo.setEnabled(False)
@@ -524,6 +551,24 @@ class AbaSeguranca(QWidget):
         formulario_r.addRow(self.estado_do_modelo)
         self._mostrar_modelo()
 
+        voz = QGroupBox("Voz")
+        formulario_v = QFormLayout(voz)
+        formulario_v.addRow(
+            _apoio(
+                "Apertar para falar: o texto cai na barra de chat, para você corrigir antes de "
+                "enviar. O áudio é transcrito neste computador e não é guardado. O modelo fica "
+                "carregado enquanto a voz estiver ligada."
+            )
+        )
+        self.baixa_voz: BaixaDoModelo | None = None
+        self.botao_voz = QPushButton(f"BAIXAR O MODELO DA VOZ AO VIVO ({stt.VOZ.tamanho})")
+        self.botao_voz.setAutoDefault(False)
+        self.botao_voz.clicked.connect(self._baixar_voz)
+        self.estado_da_voz = _apoio("")
+        formulario_v.addRow(self.botao_voz)
+        formulario_v.addRow(self.estado_da_voz)
+        self._mostrar_voz()
+
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
         self.retencao = QSpinBox()
@@ -535,7 +580,7 @@ class AbaSeguranca(QWidget):
         formulario.addRow(_apoio(f"Em {registros.pasta()}. Vale na próxima abertura."))
 
         layout = QVBoxLayout(self)
-        for grupo in (confirmacao, permitido, reunioes, logs):
+        for grupo in (confirmacao, permitido, reunioes, voz, logs):
             layout.addWidget(grupo)
         layout.addStretch()
 
@@ -867,6 +912,9 @@ class Configuracoes(QDialog):
         gravador = getattr(self.parent(), "gravador", None)
         if gravador is not None:
             gravador.parar()
+        ditado = getattr(self.parent(), "ditado", None)
+        if ditado is not None:
+            ditado.desligar()  # solta o microfone e o modelo
         falhas = dados.apagar_tudo(self.config)
         if falhas:
             texto = f"Não consegui apagar: {', '.join(falhas)}. O resto foi apagado."

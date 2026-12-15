@@ -30,6 +30,7 @@ from PySide6.QtGui import (
     QPainter,
     QRadialGradient,
     QShortcut,
+    QTextCursor,
 )
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -81,7 +82,8 @@ from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
 from app.tools import arquivos
-from app.voice import captura, reuniao
+from app.voice import captura, reuniao, stt
+from app.voice.ditado import Ditado
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +93,20 @@ PADRAO_PERFIL = re.compile(
 )
 LARGURA_LATERAL = 210
 LARGURA_SEM_ABAS = 1280  # abaixo disto a coluna direita mostra um painel por vez
+ROTULOS_DA_VOZ = {
+    "desligada": "VOZ",
+    "carregando": "VOZ…",
+    "pronta": "VOZ LIGADA",
+    "ouvindo": "OUVINDO",
+    "transcrevendo": "TRANSCREVENDO",
+}
+DICAS_DA_VOZ = {
+    "desligada": "Ligar a voz: depois, F9 para falar",
+    "carregando": "Carregando o modelo de voz…",
+    "pronta": "F9 para falar. Clique para desligar a voz e liberar o modelo",
+    "ouvindo": "Fale. A frase termina na pausa; F9 ou clique terminam agora, Esc cancela",
+    "transcrevendo": "Transformando a fala em texto…",
+}
 SELO_COMPLETO_A_PARTIR_DE = 1150  # abaixo disto o selo mostra só ● e o tempo
 LIMITE_DO_DETALHE = 4000
 CONVITE = "Escreva sua mensagem para o ORION…"
@@ -222,6 +238,7 @@ class Janela(QWidget):
         self.contexto.processador = self.processador
         self._transcrevendo = False
         self._gravando = False
+        self.ditado = Ditado()  # voz ao vivo: só o usuário abre o microfone
 
         self._entrou = False  # a entrada dos painéis roda uma vez
         self.cabeca = Cabeca()
@@ -239,6 +256,8 @@ class Janela(QWidget):
 
         atalho = QShortcut(QKeySequence("Ctrl+,"), self)
         atalho.activated.connect(self.abrir_ajustes)
+        falar = QShortcut(QKeySequence(Qt.Key.Key_F9), self)
+        falar.activated.connect(self.falar)
         # Os diálogos são outras janelas: neles o Esc continua só fechando o diálogo.
         escape = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
         escape.activated.connect(self.cancelar_ou_fechar)
@@ -352,9 +371,13 @@ class Janela(QWidget):
             self.perfis.addButton(botao)
             self.botoes_de_perfil[nome] = botao
 
-        microfone = self.botao_microfone = QPushButton("MICROFONE")
-        microfone.setEnabled(False)
-        microfone.setToolTip("A voz chega na v2")
+        microfone = self.botao_microfone = QPushButton(ROTULOS_DA_VOZ["desligada"])
+        microfone.setAccessibleName("Voz")
+        microfone.setToolTip(DICAS_DA_VOZ["desligada"])
+        microfone.clicked.connect(self.alternar_voz)
+        self.relogio_da_voz = QTimer(self)
+        self.relogio_da_voz.timeout.connect(self._atualizar_voz)
+        self.relogio_da_voz.start(150)
         self.ajustes = QPushButton("AJUSTES")
         self.ajustes.setToolTip("Configurações (Ctrl+,)")
         self.ajustes.clicked.connect(self.abrir_ajustes)
@@ -790,6 +813,9 @@ class Janela(QWidget):
 
         Um comando direto não é cancelável: a ação já está em andamento.
         """
+        if self.ditado.estado().fase in ("ouvindo", "transcrevendo"):
+            self.ditado.cancelar()
+            return
         pedido = self._pedido
         if pedido is None:
             self.historico.alternar.setChecked(False)
@@ -978,6 +1004,70 @@ class Janela(QWidget):
         "erro": "Gravação parada por um erro de áudio. O que foi captado foi guardado.",
     }
 
+    # --- voz ao vivo ---
+
+    def _voz_ocupada(self) -> str:
+        """O que impede a voz agora; vazio se nada. Microfone e GPU têm um dono por vez."""
+        if self.gravador.ativa:
+            return "Pare a gravação da reunião antes de usar a voz."
+        if self.processador.estado().fase != "ocioso":
+            return "Espere a transcrição da reunião terminar para usar a voz."
+        return ""
+
+    def alternar_voz(self) -> None:
+        """O botão: desligada liga; ligada e quieta desliga; ouvindo termina a fala."""
+        fase = self.ditado.estado().fase
+        if fase == "ouvindo":
+            self.ditado.terminar()
+        elif fase == "pronta":
+            self.ditado.desligar()
+        elif fase == "desligada":
+            if motivo := self._voz_ocupada():
+                self.notificacoes.adicionar("aviso", motivo)
+                return
+            try:
+                self.ditado.ligar()
+            except stt.ErroDeVoz as erro:
+                self.notificacoes.adicionar("aviso", str(erro), "ajustes")
+        self._atualizar_voz()
+
+    def falar(self) -> None:
+        """F9: começa a ouvir uma frase ou termina a em curso; com a voz desligada, liga."""
+        fase = self.ditado.estado().fase
+        if fase == "ouvindo":
+            self.ditado.terminar()
+        elif fase == "pronta":
+            if motivo := self._voz_ocupada():
+                self.notificacoes.adicionar("aviso", motivo)
+                return
+            try:
+                self.ditado.ouvir()
+            except stt.ErroDeVoz as erro:
+                self.notificacoes.adicionar("aviso", str(erro))
+        elif fase == "desligada":
+            self.alternar_voz()  # liga; a próxima F9 fala
+            return
+        self._atualizar_voz()
+
+    def _atualizar_voz(self) -> None:
+        estado = self.ditado.estado()
+        if estado.fase in ("ouvindo", "transcrevendo") and self._voz_ocupada():
+            self.ditado.cancelar()  # uma gravação começou: o microfone é dela
+        botao = self.botao_microfone
+        botao.setText(ROTULOS_DA_VOZ[estado.fase])
+        botao.setToolTip(DICAS_DA_VOZ[estado.fase])
+        botao.setEnabled(estado.fase not in ("carregando", "transcrevendo"))
+        if estado.resultado == "texto":
+            atual = self.entrada.toPlainText().rstrip()
+            # Nunca é enviado sozinho: o usuário corrige e envia.
+            self.entrada.setPlainText(f"{atual} {estado.texto}".strip())
+            self.entrada.moveCursor(QTextCursor.MoveOperation.End)
+            self.entrada.setFocus()
+        elif estado.resultado == "erro":
+            self.notificacoes.adicionar("aviso", f"Voz: {estado.mensagem}")
+        if estado.resultado:
+            self.ditado.reconhecer()
+
     def _atualizar_gravacao(self) -> None:
         self._atualizar_transcricao()
         estado = self.gravador.estado()
@@ -988,7 +1078,7 @@ class Janela(QWidget):
             if not self._gravando:
                 self._gravando = True
                 self.selo_gravacao.show()
-                self.botao_microfone.hide()  # é só um aviso de "chega na v2"; cede o lugar
+                self.botao_microfone.hide()  # o microfone é da gravação; cede o lugar
                 self.cabeca.definir_gravando(True)
             return
         if self._gravando:
@@ -1209,6 +1299,8 @@ class Janela(QWidget):
         if self.processador.estado().fase != "ocioso":
             self.hide()  # carregar o modelo não se interrompe; a espera não precisa aparecer
         self.processador.fechar()  # o que falta transcrever fica para "transcrever reunião"
+        self.relogio_da_voz.stop()
+        self.ditado.desligar()  # solta o microfone e o modelo
         # Depois do pedido: uma gravação iniciada por ele agora já está de pé e também é guardada.
         if self.gravador.parar() is not None:
             log.info("janela fechada durante a gravação; áudio guardado")

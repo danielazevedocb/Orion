@@ -4,6 +4,7 @@ Nada daqui importa o faster-whisper ao ser carregado: o módulo pesa segundos e 
 transcreve.
 """
 
+import functools
 import gc
 import logging
 import os
@@ -16,9 +17,19 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-MODELO = "large-v3-turbo"
-REPOSITORIO = "mobiuslabsgmbh--faster-whisper-large-v3-turbo"  # nome da pasta no cache
-TAMANHO_DO_MODELO = "1,6 GB"
+
+@dataclass(frozen=True)
+class ModeloDeVoz:
+    nome: str  # o nome que o faster-whisper conhece
+    repositorio: str  # nome da pasta no cache
+    tamanho: str
+
+
+# Reuniões: o mais preciso, carregado só enquanto transcreve. Voz ao vivo: menor, fica carregado
+# enquanto a voz estiver ligada.
+REUNIAO = ModeloDeVoz("large-v3-turbo", "mobiuslabsgmbh--faster-whisper-large-v3-turbo", "1,6 GB")
+VOZ = ModeloDeVoz("small", "Systran--faster-whisper-small", "0,5 GB")
+MODELO, REPOSITORIO, TAMANHO_DO_MODELO = REUNIAO.nome, REUNIAO.repositorio, REUNIAO.tamanho
 IDIOMAS = {"pt": "Português", "en": "Inglês", "es": "Espanhol", "auto": "Detectar sozinho"}
 _ERROS_DE_GPU = ("cublas", "cudnn", "cuda", "cudart")
 
@@ -39,23 +50,39 @@ def pasta_dos_modelos() -> Path:
     return Path(base) / "Orion" / "modelos"
 
 
-def modelo_baixado() -> bool:
+def _baixado(modelo: ModeloDeVoz) -> bool:
     """Sem importar nada pesado: procura o arquivo do modelo no cache."""
-    padrao = f"models--{REPOSITORIO}/snapshots/*/model.bin"
+    padrao = f"models--{modelo.repositorio}/snapshots/*/model.bin"
     return any(pasta_dos_modelos().glob(padrao))
 
 
-def baixar_modelo() -> None:
+def modelo_baixado() -> bool:
+    return _baixado(REUNIAO)
+
+
+def voz_baixada() -> bool:
+    return _baixado(VOZ)
+
+
+def _baixar(modelo: ModeloDeVoz) -> None:
     """Único ponto que usa a rede. Só roda por pedido do usuário, em AJUSTES."""
     from faster_whisper.utils import download_model
 
     pasta = pasta_dos_modelos()
     pasta.mkdir(parents=True, exist_ok=True)
     try:
-        download_model(MODELO, cache_dir=str(pasta))
+        download_model(modelo.nome, cache_dir=str(pasta))
     except Exception as erro:
         log.warning("falha ao baixar o modelo de voz", exc_info=True)
         raise ErroDeVoz("Não consegui baixar o modelo de voz. Confira a internet.") from erro
+
+
+def baixar_modelo() -> None:
+    _baixar(REUNIAO)
+
+
+def baixar_voz() -> None:
+    _baixar(VOZ)
 
 
 _dlls_liberadas = False
@@ -76,21 +103,21 @@ def _liberar_dlls_da_nvidia() -> None:
 Fabrica = Callable[[str, str, str], object]  # (dispositivo, tipo de cálculo, pasta) → modelo
 
 
-def _fabrica_real(dispositivo: str, calculo: str, pasta: str):
+def _fabrica_real(dispositivo: str, calculo: str, pasta: str, modelo: str = MODELO):
     _liberar_dlls_da_nvidia()
     from faster_whisper import WhisperModel
 
     # local_files_only: transcrever nunca baixa nada sozinho.
     return WhisperModel(
-        MODELO, device=dispositivo, compute_type=calculo, download_root=pasta, local_files_only=True
+        modelo, device=dispositivo, compute_type=calculo, download_root=pasta, local_files_only=True
     )
 
 
 class Transcritor:
     """Um modelo carregado por vez, liberado no fim: a GPU não é do Orion o tempo todo."""
 
-    def __init__(self, fabrica: Fabrica | None = None) -> None:
-        self._fabrica = fabrica or _fabrica_real
+    def __init__(self, fabrica: Fabrica | None = None, modelo: ModeloDeVoz = REUNIAO) -> None:
+        self._fabrica = fabrica or functools.partial(_fabrica_real, modelo=modelo.nome)
         self._modelo = None
         self.dispositivo = ""  # "GPU" ou "CPU", depois de carregar
 

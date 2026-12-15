@@ -65,10 +65,17 @@ class Notificacoes(PainelVidro):
         hora = QDateTime.currentDateTime().toString("HH:mm")
 
         convite = f" · {ACOES[acao]}" if acao else ""
+        falado = f"{nome}, {hora}: {completo}{convite}"
+        if (
+            self.lista.count()
+            and self.lista.item(0).data(Qt.ItemDataRole.AccessibleTextRole) == falado
+        ):
+            self.destaque.start()  # a mesma notificação no mesmo minuto não se repete
+            return
         item = QListWidgetItem(f"{icone} {hora}  {curto}{convite}")
         item.setData(_ACAO, acao)
         item.setData(_NIVEL, nivel)
-        item.setData(Qt.ItemDataRole.AccessibleTextRole, f"{nome}, {hora}: {completo}{convite}")
+        item.setData(Qt.ItemDataRole.AccessibleTextRole, falado)
         item.setToolTip(f"<p>{completo.replace('&', '&amp;').replace('<', '&lt;')}</p>")
         item.setForeground(QColor(tema.ACCENT))
         self.lista.insertItem(0, item)
