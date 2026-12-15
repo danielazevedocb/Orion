@@ -59,6 +59,8 @@ class Config:
     reuniao_duracao_maxima_min: int = REUNIAO_PADRAO_MIN  # a gravação para sozinha ao chegar
     reuniao_idioma: str = "pt"
     reuniao_manter_audio: bool = False  # o áudio bruto some depois de transcrito
+    # Microfone aberto, com a voz ligada, até ouvir "Orion". Nunca vem de um arquivo importado.
+    voz_palavra_de_ativacao: bool = False
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -158,6 +160,8 @@ def de_dados(dados: dict) -> Config:
         config.reuniao_idioma = dados["reuniao_idioma"]
     if type(dados.get("reuniao_manter_audio")) is bool:
         config.reuniao_manter_audio = dados["reuniao_manter_audio"]
+    if type(dados.get("voz_palavra_de_ativacao")) is bool:
+        config.voz_palavra_de_ativacao = dados["voz_palavra_de_ativacao"]
     if isinstance(dados.get("contas_liberadas"), list):
         config.contas_liberadas = tuple(
             c.lower() for c in dados["contas_liberadas"] if isinstance(c, str) and "@" in c
@@ -180,6 +184,7 @@ def para_dados(config: Config) -> dict:
         "reuniao_duracao_maxima_min": config.reuniao_duracao_maxima_min,
         "reuniao_idioma": config.reuniao_idioma,
         "reuniao_manter_audio": config.reuniao_manter_audio,
+        "voz_palavra_de_ativacao": config.voz_palavra_de_ativacao,
         "troca_automatica": config.troca_automatica,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,

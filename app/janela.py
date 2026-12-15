@@ -97,6 +97,7 @@ ROTULOS_DA_VOZ = {
     "desligada": "VOZ",
     "carregando": "VOZ…",
     "pronta": "VOZ LIGADA",
+    "vigiando": "OUÇO ORION",
     "ouvindo": "OUVINDO",
     "transcrevendo": "TRANSCREVENDO",
 }
@@ -104,6 +105,7 @@ DICAS_DA_VOZ = {
     "desligada": "Ligar a voz: depois, F9 para falar",
     "carregando": "Carregando o modelo de voz…",
     "pronta": "F9 para falar. Clique para desligar a voz e liberar o modelo",
+    "vigiando": "Diga Orion ou aperte F9. Clique para desligar a voz e fechar o microfone",
     "ouvindo": "Fale. A frase termina na pausa; F9 ou clique terminam agora, Esc cancela",
     "transcrevendo": "Transformando a fala em texto…",
 }
@@ -241,6 +243,7 @@ class Janela(QWidget):
         self.ditado = Ditado()  # voz ao vivo: só o usuário abre o microfone
         self.falante = tts.Falante()  # lê as respostas quando a voz está ligada
         self._falou_em_fluxo = False  # a resposta atual já foi falada aos pedaços
+        self._vigia_falhou = False  # a escuta por "Orion" caiu: só volta ao religar a voz
 
         self._entrou = False  # a entrada dos painéis roda uma vez
         self.cabeca = Cabeca()
@@ -1028,9 +1031,10 @@ class Janela(QWidget):
     def alternar_voz(self) -> None:
         """O botão: desligada liga; ligada e quieta desliga; ouvindo termina a fala."""
         fase = self.ditado.estado().fase
+        self._vigia_falhou = False
         if fase == "ouvindo":
             self.ditado.terminar()
-        elif fase == "pronta":
+        elif fase in ("pronta", "vigiando"):
             self.ditado.desligar()
             self.falante.desligar()
         elif fase == "desligada":
@@ -1050,6 +1054,8 @@ class Janela(QWidget):
 
     def falar(self) -> None:
         """F9: começa a ouvir uma frase ou termina a em curso; com a voz desligada, liga."""
+        if self.ditado.estado().fase == "vigiando":
+            self.ditado.parar_vigia()  # o microfone passa da vigia para esta fala
         fase = self.ditado.estado().fase
         if fase == "ouvindo":
             self.ditado.terminar()
@@ -1067,6 +1073,20 @@ class Janela(QWidget):
             return
         self._atualizar_voz()
 
+    def _vigiar_se_for_o_caso(self, estado) -> None:
+        """Liga e desliga a escuta por "Orion" conforme AJUSTES e o que ocupa o microfone."""
+        quer = self.config.voz_palavra_de_ativacao and not self._voz_ocupada()
+        if estado.vigia_caiu:
+            self._vigia_falhou = True  # não tentar de novo em loop: quem decide é o usuário
+        if estado.fase == "vigiando" and not quer:
+            self.ditado.parar_vigia()
+        elif estado.fase == "pronta" and quer and not self._vigia_falhou:
+            try:
+                self.ditado.vigiar(lambda: self.falante.estado().fase == "falando")
+            except stt.ErroDeVoz as erro:
+                self._vigia_falhou = True
+                self.notificacoes.adicionar("aviso", f"Voz: {erro}")
+
     def _atualizar_voz(self) -> None:
         estado = self.ditado.estado()
         if self._voz_ocupada():
@@ -1077,9 +1097,11 @@ class Janela(QWidget):
         if fala.mensagem:
             self.notificacoes.adicionar("aviso", f"Fala: {fala.mensagem}")
             self.falante.reconhecer()
+        self._vigiar_se_for_o_caso(estado)
+        rotulo = "ouvindo" if estado.acordado else estado.fase
         botao = self.botao_microfone
-        botao.setText(ROTULOS_DA_VOZ[estado.fase])
-        botao.setToolTip(DICAS_DA_VOZ[estado.fase])
+        botao.setText(ROTULOS_DA_VOZ[rotulo])
+        botao.setToolTip(DICAS_DA_VOZ[rotulo])
         botao.setEnabled(estado.fase not in ("carregando", "transcrevendo"))
         if estado.resultado == "texto":
             atual = self.entrada.toPlainText().rstrip()

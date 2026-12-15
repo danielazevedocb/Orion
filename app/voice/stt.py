@@ -144,12 +144,16 @@ class Transcritor:
         idioma: str | None,
         ao_progresso: Callable[[float], None] = lambda _: None,
         cancelado: Callable[[], bool] = lambda: False,
+        dica: str | None = None,
     ) -> list[Trecho]:
-        """Texto com o tempo de cada trecho. Cai para a CPU se a GPU falhar na primeira conta."""
+        """Texto com o tempo de cada trecho. Cai para a CPU se a GPU falhar na primeira conta.
+
+        `dica` é um texto que puxa o vocabulário do modelo (o nome "Orion", por exemplo).
+        """
         if self._modelo is None:
             self.carregar()
         try:
-            return self._rodar(audio, idioma, ao_progresso, cancelado)
+            return self._rodar(audio, idioma, ao_progresso, cancelado, dica)
         except RuntimeError as erro:
             # Uma DLL CUDA faltando só aparece ao calcular, não ao carregar.
             if self.dispositivo != "GPU" or not any(
@@ -159,14 +163,15 @@ class Transcritor:
             log.warning("a GPU falhou ao transcrever; repetindo na CPU", exc_info=True)
             self.liberar()
             self.carregar(so_cpu=True)
-            return self._rodar(audio, idioma, ao_progresso, cancelado)
+            return self._rodar(audio, idioma, ao_progresso, cancelado, dica)
 
-    def _rodar(self, audio, idioma, ao_progresso, cancelado) -> list[Trecho]:
+    def _rodar(self, audio, idioma, ao_progresso, cancelado, dica=None) -> list[Trecho]:
         segmentos, info = self._modelo.transcribe(
             audio,
             language=None if idioma in (None, "auto") else idioma,
             vad_filter=True,
             condition_on_previous_text=False,  # evita repetir a mesma frase em silêncio
+            initial_prompt=dica,
         )
         trechos = []
         total = max(float(info.duration), 0.001)

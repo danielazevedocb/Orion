@@ -14,24 +14,27 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.voice import captura, pcm, stt
-from app.voice.vad import BLOCO, TAXA, SileroVad
+from app.voice import ativacao, captura, pcm, stt
+from app.voice.vad import BLOCO, LIMIAR_DE_FALA, LIMIAR_DE_SILENCIO, TAXA, Segmentador, SileroVad
 
 log = logging.getLogger(__name__)
 
 SEM_MODELO = "O modelo de voz ao vivo não foi baixado. Baixe em AJUSTES, aba Segurança, em Voz."
 IDIOMA = "pt"
-LIMIAR_DE_FALA = 0.5
-LIMIAR_DE_SILENCIO = 0.35  # entre os dois, a leitura é incerta e nada muda
 SILENCIO_DE_FIM_S = 0.9  # pausa depois da fala que encerra a frase
 FALA_MAXIMA_S = 30.0
 SEM_FALA_S = 6.0  # ninguém falou: a escuta desiste
 SEM_AUDIO_S = 3.0  # o microfone não entregou nada: relógio de parede
+DICA_DA_VIGIA = "Orion."
+COMANDO_S = 6.0  # depois de só "Orion", quanto tempo se espera o pedido
 
 
 @dataclass(frozen=True)
 class Estado:
-    fase: str = "desligada"  # desligada, carregando, pronta, ouvindo, transcrevendo
+    # desligada, carregando, pronta, ouvindo, transcrevendo, vigiando (palavra de ativação)
+    fase: str = "desligada"
+    acordado: bool = False  # vigiando e já ouviu "Orion": a próxima fala é o pedido
+    vigia_caiu: bool = False  # a vigia parou sozinha (erro), até reconhecer()
     dispositivo: str = ""  # "GPU" ou "CPU", com o modelo carregado
     resultado: str = ""  # "texto" ou "erro", até reconhecer()
     texto: str = ""
@@ -81,7 +84,7 @@ class Ditado:
             return self._estado
 
     def reconhecer(self) -> None:
-        self._mudar(resultado="", texto="", mensagem="")
+        self._mudar(resultado="", texto="", mensagem="", vigia_caiu=False)
 
     def _mudar(self, **campos) -> None:
         with self._trava:
@@ -161,6 +164,122 @@ class Ditado:
             daemon=True,
         )
         self._thread.start()
+
+    # --- vigia: a palavra de ativação ---
+
+    def vigiar(self, pausado: Callable[[], bool] = lambda: False) -> None:
+        """Microfone aberto até chegar "Orion". Nada é guardado: cada fala é transcrita e solta.
+
+        `pausado` diz quando o áudio deve ser ignorado (o Orion falando). Lança ErroDeVoz se não
+        puder começar.
+        """
+        with self._trava:
+            if self._estado.fase != "pronta":
+                raise stt.ErroDeVoz("A voz não está pronta.")
+            detector = self._detector
+            self._estado = Estado(fase="vigiando", dispositivo=self._estado.dispositivo)
+        self._cancelar.clear()
+        fila: queue.SimpleQueue = queue.SimpleQueue()
+        try:
+            dispositivo = self._microfone()
+            fechar = self._abrir(dispositivo, lambda dados, _quadros: fila.put(dados))
+        except (captura.ErroDeGravacao, stt.ErroDeVoz) as erro:
+            self._voltar()
+            raise stt.ErroDeVoz(str(erro)) from erro
+        self._thread = threading.Thread(
+            target=self._laco_da_vigia,
+            args=(fila, fechar, dispositivo, detector, pausado),
+            name="voz-vigia",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def parar_vigia(self, esperar_s: float = 10.0) -> None:
+        if self.estado().fase != "vigiando":
+            return
+        self._cancelar.set()
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(esperar_s)
+
+    def _laco_da_vigia(self, fila, fechar, dispositivo, detector, pausado) -> None:
+        erro = ""
+        try:
+            erro = self._vigiar(fila, dispositivo, detector, pausado)
+        except Exception:
+            log.exception("falha inesperada na vigia")
+            erro = "A escuta pela palavra Orion parou por um erro."
+        finally:
+            try:
+                fechar()
+            except Exception:
+                log.warning("falha ao fechar o microfone", exc_info=True)
+        if erro:
+            self._mudar(
+                fase="pronta", acordado=False, resultado="erro", mensagem=erro, vigia_caiu=True
+            )
+        else:
+            self._mudar(fase="pronta", acordado=False)
+
+    def _vigiar(self, fila, dispositivo, detector, pausado) -> str:
+        """Devolve o motivo do erro, ou vazio se foi parada a pedido."""
+        reamostrador = pcm.Reamostrador(dispositivo.taxa, dispositivo.canais)
+        segmentador = Segmentador(detector)
+        ultimo_audio = self._relogio()
+        espera_ate: float | None = None  # depois de só "Orion": até quando o pedido vale
+        parado = False
+        while not self._cancelar.is_set():
+            if espera_ate is not None and self._relogio() > espera_ate:
+                espera_ate = None
+                self._mudar(acordado=False)
+            try:
+                dados = fila.get(timeout=0.05)
+            except queue.Empty:
+                if self._relogio() - ultimo_audio >= SEM_AUDIO_S:
+                    return "O microfone não enviou áudio."
+                continue
+            ultimo_audio = self._relogio()
+            if pausado():  # o Orion falando: o que o microfone ouve é ele mesmo
+                if not parado:
+                    segmentador.reiniciar()
+                    reamostrador = pcm.Reamostrador(dispositivo.taxa, dispositivo.canais)
+                parado = True
+                continue
+            parado = False
+            for parte in reamostrador.alimentar(np.frombuffer(dados, dtype=np.int16)):
+                voz = parte.astype(np.float32) / 32768.0
+                for fala in segmentador.alimentar(voz):
+                    espera_ate = self._tratar(fala, espera_ate)
+        return ""
+
+    def _tratar(self, fala: np.ndarray, espera_ate: float | None) -> float | None:
+        """Transcreve uma fala e age. Devolve o novo prazo do pedido (ou None)."""
+        with self._trava:
+            transcritor = self._transcritor
+        if transcritor is None:
+            return espera_ate
+        try:
+            # Sem a dica, o modelo escreve "Orião" ou "Ódio" para "Orion" dito em português.
+            trechos = transcritor.transcrever(
+                fala, self._idioma, cancelado=self._cancelar.is_set, dica=DICA_DA_VIGIA
+            )
+        except Exception:
+            log.warning("falha ao transcrever na vigia", exc_info=True)
+            return espera_ate
+        texto = " ".join(t.texto for t in trechos).strip()
+        if not texto:
+            return espera_ate
+        achou, resto = ativacao.procurar(texto)
+        if espera_ate is not None:  # já acordado: esta fala é o pedido
+            pedido = resto if achou else texto
+        elif achou:
+            pedido = resto
+        else:
+            return None  # conversa que não é com o Orion: descartada
+        if pedido:
+            self._mudar(resultado="texto", texto=pedido, acordado=False)
+            return None
+        self._mudar(acordado=True)  # só "Orion": falta o pedido
+        return self._relogio() + COMANDO_S
 
     def terminar(self) -> None:
         """O usuário acabou de falar: transcreve o que foi captado."""

@@ -99,7 +99,16 @@ def ler_exportacao(origem: Path) -> tuple[Config, list[str]]:
     )
     aceitos = dict(liberados)
     recusadas += [nome for nome in programas if nome not in aceitos]
-    return replace(novo, pastas_extras=aceitas, programas_extras=liberados), recusadas
+    # Um arquivo de fora nunca liga o microfone: quem decide é o usuário, em AJUSTES.
+    return (
+        replace(
+            novo,
+            pastas_extras=aceitas,
+            programas_extras=liberados,
+            voz_palavra_de_ativacao=False,
+        ),
+        recusadas,
+    )
 
 
 def resumir(novo: Config, recusadas: list[str]) -> str:

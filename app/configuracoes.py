@@ -584,6 +584,17 @@ class AbaSeguranca(QWidget):
                 "Os modelos ficam carregados enquanto a voz estiver ligada."
             )
         )
+        self.palavra_de_ativacao = QCheckBox('Sempre ouvindo: acordar ao dizer "Orion"')
+        self.palavra_de_ativacao.setChecked(config.voz_palavra_de_ativacao)
+        formulario_v.addRow(self.palavra_de_ativacao)
+        formulario_v.addRow(
+            _apoio(
+                "Com a voz ligada, o microfone fica aberto e cada fala é transcrita neste "
+                "computador para procurar a palavra Orion. Nada é guardado nem enviado: o que não "
+                "começa com Orion é descartado na hora. O texto cai na barra de chat, para você "
+                "corrigir. Desligado por padrão, e um arquivo importado nunca o liga."
+            )
+        )
         self.baixa_voz: BaixaDoModelo | None = None
         self.botao_voz = QPushButton(f"BAIXAR O MODELO DA VOZ AO VIVO ({stt.VOZ.tamanho})")
         self.botao_voz.setAutoDefault(False)
@@ -849,6 +860,7 @@ class Configuracoes(QDialog):
             reuniao_duracao_maxima_min=self.seguranca.duracao_reuniao.value(),
             reuniao_idioma=self.seguranca.idioma_reuniao.currentData(),
             reuniao_manter_audio=self.seguranca.manter_audio.isChecked(),
+            voz_palavra_de_ativacao=self.seguranca.palavra_de_ativacao.isChecked(),
             troca_automatica=self.troca.isChecked(),
             orcamento_mensal=self.uso.limite.value(),
             bloquear_no_orcamento=self.uso.bloquear.isChecked(),
