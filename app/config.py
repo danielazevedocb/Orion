@@ -28,6 +28,7 @@ ESCALAS = (90, 100, 110, 125)  # % do tamanho da interface
 QUADROS = (60, 30)  # por segundo, com a janela em primeiro plano
 ORCAMENTO_MAXIMO = 2_000_000_000  # tokens por mês; cabe no campo numérico da tela
 CONTAS_MAXIMAS = 20  # de e-mail
+CIDADE_MAXIMA = 80  # caracteres do nome
 REUNIAO_MINUTOS = (10, 480)  # limite de duração de uma gravação
 REUNIAO_PADRAO_MIN = 180
 IDIOMAS_DA_REUNIAO = ("pt", "en", "es", "auto")
@@ -63,6 +64,10 @@ class Config:
     # Microfone aberto, com a voz ligada, até ouvir "Orion". Nunca vem de um arquivo importado.
     voz_palavra_de_ativacao: bool = False
     desk_ultimo_dia: str = ""  # AAAA-MM-DD do último Desk aberto sozinho
+    # Cidade do clima, escolhida em AJUSTES; as coordenadas vêm da busca, nunca do modelo.
+    cidade: str = ""
+    cidade_latitude: float | None = None
+    cidade_longitude: float | None = None
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -167,6 +172,22 @@ def de_dados(dados: dict) -> Config:
     ultimo = dados.get("desk_ultimo_dia")
     if isinstance(ultimo, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", ultimo):
         config.desk_ultimo_dia = ultimo
+    nome = dados.get("cidade")
+    lat, lon = dados.get("cidade_latitude"), dados.get("cidade_longitude")
+    if (
+        isinstance(nome, str)
+        and nome.strip()
+        and len(nome) <= CIDADE_MAXIMA
+        and type(lat) in (int, float)
+        and type(lon) in (int, float)
+        and -90 <= lat <= 90
+        and -180 <= lon <= 180
+    ):
+        config.cidade, config.cidade_latitude, config.cidade_longitude = (
+            nome,
+            float(lat),
+            float(lon),
+        )
     if isinstance(dados.get("contas_liberadas"), list):
         config.contas_liberadas = tuple(
             c.lower() for c in dados["contas_liberadas"] if isinstance(c, str) and "@" in c
@@ -191,6 +212,9 @@ def para_dados(config: Config) -> dict:
         "reuniao_manter_audio": config.reuniao_manter_audio,
         "voz_palavra_de_ativacao": config.voz_palavra_de_ativacao,
         "desk_ultimo_dia": config.desk_ultimo_dia,
+        "cidade": config.cidade,
+        "cidade_latitude": config.cidade_latitude,
+        "cidade_longitude": config.cidade_longitude,
         "troca_automatica": config.troca_automatica,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,

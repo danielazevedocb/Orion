@@ -50,7 +50,7 @@ from app.config import (
 )
 from app.llm import testar_conexao, traduzir_erro
 from app.permissoes import MODOS, Modo
-from app.tools import ErroDeFerramenta, abrir_app, arquivos, outlook
+from app.tools import ErroDeFerramenta, abrir_app, arquivos, clima, outlook
 from app.voice import reuniao, stt, tts
 
 log = logging.getLogger(__name__)
@@ -449,6 +449,113 @@ class ListaDeContas(QWidget):
         return tuple(i.text() for i in itens if i.checkState() == Qt.CheckState.Checked)
 
 
+class BuscaDeCidade(QThread):
+    terminou = Signal(object, str)  # cidades e mensagem de erro
+
+    def __init__(self, nome: str, parent=None) -> None:
+        super().__init__(parent)
+        self.nome = nome
+
+    def run(self) -> None:
+        try:
+            self.terminou.emit(clima.buscar_cidades(self.nome), "")
+        except ErroDeFerramenta as erro:
+            self.terminou.emit([], str(erro))
+
+
+class CampoDeCidade(QWidget):
+    """Cidade do painel de clima: digita, busca e escolhe; só as coordenadas escolhidas valem."""
+
+    def __init__(self, config: Config) -> None:
+        super().__init__()
+        self.busca: BuscaDeCidade | None = None
+        self._atual = (
+            (config.cidade, config.cidade_latitude, config.cidade_longitude)
+            if config.cidade
+            else None
+        )
+        coluna = QVBoxLayout(self)
+        coluna.setContentsMargins(0, 0, 0, 0)
+        self.rotulo = _apoio("")
+        coluna.addWidget(self.rotulo)
+        linha = QHBoxLayout()
+        self.nome = QLineEdit()
+        self.nome.setPlaceholderText("Digite a cidade")
+        self.nome.setMaxLength(clima.NOME_MAXIMO)
+        self.nome.setAccessibleName("Cidade do clima")
+        self.nome.returnPressed.connect(self.buscar)
+        self.botao_buscar = QPushButton("BUSCAR")
+        self.botao_buscar.setAutoDefault(False)
+        self.botao_buscar.clicked.connect(self.buscar)
+        self.botao_remover = QPushButton("REMOVER")
+        self.botao_remover.setAutoDefault(False)
+        self.botao_remover.clicked.connect(self.remover)
+        for widget in (self.nome, self.botao_buscar, self.botao_remover):
+            linha.addWidget(widget)
+        coluna.addLayout(linha)
+        self.resultados = QComboBox()
+        self.resultados.setAccessibleName("Cidades encontradas")
+        self.resultados.hide()
+        self.resultados.activated.connect(self._escolher)
+        coluna.addWidget(self.resultados)
+        self.recusa = _apoio("", "aviso")
+        self.recusa.hide()
+        coluna.addWidget(self.recusa)
+        coluna.addWidget(
+            _apoio(
+                "O nome digitado e as coordenadas da cidade vão para a Open-Meteo, serviço de "
+                "clima sem chave. Nada mais sai do computador."
+            )
+        )
+        self._mostrar()
+
+    def _mostrar(self) -> None:
+        self.rotulo.setText(
+            f"Cidade do clima: {self._atual[0]}" if self._atual else "Nenhuma cidade escolhida."
+        )
+        self.botao_remover.setEnabled(self._atual is not None)
+
+    def buscar(self) -> None:
+        if self.busca is not None:
+            return
+        self.botao_buscar.setEnabled(False)
+        self.recusa.hide()
+        self.busca = BuscaDeCidade(self.nome.text(), self)
+        self.busca.terminou.connect(self._ao_buscar)
+        self.busca.start()
+
+    @Slot(object, str)
+    def _ao_buscar(self, cidades: list, erro: str) -> None:
+        self.busca.deleteLater()
+        self.busca = None
+        self.botao_buscar.setEnabled(True)
+        if not erro and not cidades:
+            erro = "Não achei essa cidade. Tente outro nome."
+        self.recusa.setText(f"✖ {erro}")
+        self.recusa.setVisible(bool(erro))
+        self.resultados.clear()
+        for cidade in cidades:
+            self.resultados.addItem(cidade.nome, cidade)
+        self.resultados.setVisible(bool(cidades))
+        if cidades:
+            self._escolher()  # a primeira já vale; o usuário troca se for outra
+
+    def _escolher(self, *_) -> None:
+        cidade = self.resultados.currentData()
+        if cidade is not None:
+            self._atual = (cidade.nome, cidade.latitude, cidade.longitude)
+            self._mostrar()
+
+    def remover(self) -> None:
+        self._atual = None
+        self.resultados.clear()
+        self.resultados.hide()
+        self._mostrar()
+
+    def valor(self) -> tuple[str, float | None, float | None]:
+        return self._atual or ("", None, None)
+
+
 class AbaSeguranca(QWidget):
     def _mostrar_modelo(self) -> None:
         baixado = stt.modelo_baixado()
@@ -705,6 +812,8 @@ class AbaAparencia(QWidget):
         self.mostrar_gpu = QCheckBox("Mostrar painel da GPU")
         self.mostrar_gpu.setChecked(not config.ocultar_gpu)
         caixa.addWidget(self.mostrar_gpu)
+        self.cidade = CampoDeCidade(config)
+        caixa.addWidget(self.cidade)
 
         tamanho = QGroupBox("Tamanho")
         formulario = QFormLayout(tamanho)
@@ -899,6 +1008,13 @@ class Configuracoes(QDialog):
             escala=self.aparencia.escala.currentData(),
             fps=self.aparencia.fps.currentData(),
             ocultar_gpu=not self.aparencia.mostrar_gpu.isChecked(),
+            **dict(
+                zip(
+                    ("cidade", "cidade_latitude", "cidade_longitude"),
+                    self.aparencia.cidade.valor(),
+                    strict=True,
+                )
+            ),
             pastas_extras=self.seguranca.pastas.liberadas(),
             programas_extras=self.seguranca.programas.liberados(),
             contas_liberadas=self.seguranca.contas.liberadas(),
@@ -1023,4 +1139,6 @@ class Configuracoes(QDialog):
                 campos.teste.wait()  # limitado pelo timeout do teste
         if self.seguranca.contas.busca is not None:
             self.seguranca.contas.busca.wait()
+        if self.aparencia.cidade.busca is not None:
+            self.aparencia.cidade.busca.wait()  # limitado pelo prazo da consulta
         super().done(resultado)

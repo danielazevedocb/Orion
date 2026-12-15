@@ -81,6 +81,7 @@ from app.paineis import (
 )
 from app.painel_calendario import PainelCalendario
 from app.painel_cerebro import PainelCerebro
+from app.painel_clima import PainelClima
 from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
@@ -469,6 +470,9 @@ class Janela(QWidget):
         direita.addWidget(self.abas)
         self.linha_do_tempo = LinhaDoTempo(animar)
         direita.addWidget(self.linha_do_tempo, stretch=3)
+        self.painel_clima = PainelClima()
+        self.painel_clima.conectar.connect(self.abrir_ajustes)
+        direita.addWidget(self.painel_clima)
         self.painel_calendario = PainelCalendario()
         self.painel_calendario.conectar.connect(self.abrir_ajustes)
         direita.addWidget(self.painel_calendario)
@@ -499,7 +503,8 @@ class Janela(QWidget):
         passos = self.aba_passos.isChecked()
         self.abas.setVisible(estreita)
         self.linha_do_tempo.setVisible(not estreita or passos)
-        self.painel_calendario.setVisible(not estreita)  # nas abas, só passos e avisos
+        for painel in (self.painel_clima, self.painel_calendario):
+            painel.setVisible(not estreita)  # nas abas, só passos e avisos
         self.notificacoes.setVisible(not estreita or not passos)
         if not estreita or not passos:
             self._avisos_nao_vistos = 0
@@ -930,6 +935,7 @@ class Janela(QWidget):
             self.aplicar_animacoes()
             self.painel_gpu.setVisible(not self.config.ocultar_gpu)
             self.painel_calendario.atualizar()  # as contas liberadas podem ter mudado
+            self.painel_clima.atualizar()  # e a cidade
             self._ao_mudar_rede()
             self.entrada.setFocus()
 
@@ -1439,6 +1445,7 @@ class Janela(QWidget):
         if self._sondagem is not None:
             self._sondagem.wait()  # limitado pelo timeout do teste
         self.painel_calendario.fechar()
+        self.painel_clima.fechar()
         if self._desk is not None:
             self._desk.wait()  # a leitura do Outlook termina sozinha
         # Primeiro o processador: parar a gravação abaixo não pode disparar uma transcrição.

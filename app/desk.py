@@ -13,11 +13,9 @@ LINHAS_MAXIMAS = 14
 
 
 def primeira_do_dia(ajustes: configuracao.Config, hoje: date | None = None) -> bool:
-    """Só com fonte conectada: sem conta de e-mail liberada, o Desk não abre sozinho."""
-    return (
-        bool(ajustes.contas_liberadas)
-        and ajustes.desk_ultimo_dia != (hoje or date.today()).isoformat()
-    )
+    """Só com fonte conectada (conta de e-mail ou cidade); sem nenhuma, não abre sozinho."""
+    conectada = bool(ajustes.contas_liberadas or ajustes.cidade)
+    return conectada and ajustes.desk_ultimo_dia != (hoje or date.today()).isoformat()
 
 
 def marcar_o_dia(ajustes: configuracao.Config, hoje: date | None = None) -> None:

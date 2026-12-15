@@ -1,7 +1,8 @@
 """Habilidade: o Desk, o resumo do dia ("bom dia").
 
-Cada bloco só aparece se a fonte estiver conectada. Hoje: agenda e e-mails, pelo Outlook.
-Clima, tarefas e lembretes entram quando tiverem fonte. Não usa o LLM.
+Cada bloco só aparece se a fonte estiver conectada. Hoje: clima, pela cidade escolhida em
+AJUSTES, e agenda e e-mails, pelo Outlook. Tarefas e lembretes entram quando tiverem fonte.
+Não usa o LLM.
 """
 
 import re
@@ -10,9 +11,15 @@ from collections.abc import Callable
 from app import config as configuracao
 from app.skills import Acao, Contexto, Habilidade, Nivel
 from app.skills.email import _cabecalho, _numero
-from app.tools import ErroDeFerramenta, outlook
+from app.tools import ErroDeFerramenta, clima, outlook
 
 EMAILS_NO_DESK = 5
+
+
+def _clima() -> str:
+    ajustes = configuracao.carregar()
+    tempo = clima.agora(ajustes.cidade_latitude, ajustes.cidade_longitude)
+    return f"Clima em {ajustes.cidade}:\n{clima.resumo(tempo)}"
 
 
 def _agenda() -> str:
@@ -39,12 +46,18 @@ def _emails(contexto: Contexto) -> str:
 
 
 def _bom_dia(args: dict, contexto: Contexto) -> tuple[bool, str]:
-    if not configuracao.carregar().contas_liberadas:
+    ajustes = configuracao.carregar()
+    blocos: list[Callable[[], str]] = []
+    if ajustes.cidade and ajustes.cidade_latitude is not None:
+        blocos.append(_clima)
+    if ajustes.contas_liberadas:
+        blocos += [_agenda, lambda: _emails(contexto)]
+    if not blocos:
         return True, (
-            "Bom dia! Ainda não há fonte conectada para o resumo. Libere uma conta de e-mail "
-            "em AJUSTES, aba Segurança, para ver agenda e e-mails aqui."
+            "Bom dia! Ainda não há fonte conectada para o resumo. Escolha uma cidade em AJUSTES, "
+            "aba Aparência, para ver o clima, e libere uma conta de e-mail na aba Segurança para "
+            "ver agenda e e-mails."
         )
-    blocos: list[Callable[[], str]] = [_agenda, lambda: _emails(contexto)]
     partes, erros = [], []
     for bloco in blocos:
         try:
@@ -59,13 +72,13 @@ def _bom_dia(args: dict, contexto: Contexto) -> tuple[bool, str]:
 
 HABILIDADE = Habilidade(
     "Desk",
-    "Resumo do dia: agenda e e-mails",
+    "Resumo do dia: clima, agenda e e-mails",
     (
         Acao(
             nome="bom_dia",
-            descricao="Mostra o resumo do dia (agenda e e-mails não lidos de hoje) das contas "
-            "liberadas do Outlook. Use quando o usuário cumprimentar com bom dia ou pedir o "
-            "resumo do dia. Não envia nada.",
+            descricao="Mostra o resumo do dia: clima da cidade escolhida e, nas contas liberadas "
+            "do Outlook, agenda e e-mails não lidos de hoje. Use quando o usuário cumprimentar "
+            "com bom dia ou pedir o resumo do dia. Não envia nada.",
             nivel=Nivel.LEITURA,
             executar=_bom_dia,
             comandos=(

@@ -263,11 +263,11 @@ Cartão central na primeira abertura do dia ou por "bom dia":
 
 ## D8. Checklist visual da v2
 
-- [ ] Painéis de clima, calendário e mapa, com estado "conectar" (calendário feito; faltam clima e mapa)
+- [ ] Painéis de clima, calendário e mapa, com estado "conectar" (calendário e clima feitos; falta o mapa)
 - [ ] Seletor com modo AUTO
 - [x] Botão de microfone e estados Ouvindo, Falando, Interrompido
 - [x] Selo de gravação, contorno vermelho e lembrete aos participantes
-- [x] Cartão do Desk diário (blocos Agenda e E-mails; Clima, Tarefas e Lembretes quando houver fonte)
+- [x] Cartão do Desk diário (blocos Clima, Agenda e E-mails; Tarefas e Lembretes quando houver fonte)
 - [ ] Abas Voz e Integrações nas configurações
 - [x] Painel Cérebro com busca, citação, privado e importar vault
 
