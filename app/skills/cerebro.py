@@ -28,16 +28,34 @@ def _anotar(args: dict, contexto: Contexto) -> tuple[bool, str]:
 
 
 def _buscar(args: dict, contexto: Contexto) -> tuple[bool, str]:
-    achados = cerebro.Cerebro().buscar(args["consulta"], limite=5)
+    achados = cerebro.Cerebro().buscar(
+        args["consulta"],
+        limite=5,
+        tipo=args.get("tipo"),
+        origem=args.get("origem"),
+        desde=args.get("desde"),
+        ate=args.get("ate"),
+    )
     if not achados:
         return True, "Nenhuma nota encontrada para essa busca."
-    linhas = [f"[{r.caminho}] {r.titulo}: {r.trecho}" for r in achados]
+    linhas = []
+    for r in achados:
+        quando = f", {r.criada[:10]}" if r.criada else ""
+        por = "ligada a uma nota achada" if r.via == "link" else f"por {r.via}"
+        linhas.append(f"[{r.caminho}] {r.titulo} ({por}{quando}): {r.trecho}")
     return True, "Notas encontradas (cite o título e o arquivo ao responder):\n" + "\n".join(linhas)
 
 
 def _ler(args: dict, contexto: Contexto) -> tuple[bool, str]:
-    nota = cerebro.Cerebro().ler(args["caminho"])
-    return True, f"[{nota.caminho}] {nota.titulo}\n\n{nota.texto[:6000]}"
+    obj = cerebro.Cerebro()
+    nota = obj.ler(args["caminho"])
+    texto = f"[{nota.caminho}] {nota.titulo}\n\n{nota.texto[:6000]}"
+    vizinhas = obj.vizinhas(nota.caminho)
+    if vizinhas.saidas:
+        texto += "\n\nLiga para: " + "; ".join(f"[{c}] {t}" for c, t in vizinhas.saidas)
+    if vizinhas.entradas:
+        texto += "\n\nCitada por: " + "; ".join(f"[{c}] {t}" for c, t in vizinhas.entradas)
+    return True, texto
 
 
 HABILIDADE = Habilidade(
@@ -72,13 +90,22 @@ HABILIDADE = Habilidade(
         ),
         Acao(
             nome="buscar_notas",
-            descricao="Busca nas notas do usuário (Cérebro) por palavras-chave e devolve trechos "
-            "com o arquivo de origem. Use para perguntas sobre o que o usuário anotou, decidiu "
-            "ou resumiu. Ao responder, cite o título e o arquivo da nota usada. Notas privadas "
-            "não aparecem.",
+            descricao="Busca nas notas do usuário (Cérebro) por texto e por significado, e devolve "
+            "trechos com o arquivo de origem e notas ligadas às achadas. Use para perguntas sobre "
+            "o que o usuário anotou, decidiu ou resumiu. Ao responder, cite o título e o arquivo "
+            "da nota usada. Notas privadas não aparecem.",
             nivel=Nivel.LEITURA,
             executar=_buscar,
-            parametros={"consulta": {"type": "string", "description": "Palavras-chave da busca."}},
+            parametros={
+                "consulta": {"type": "string", "description": "Palavras-chave ou a pergunta."},
+                "tipo": {"type": "string", "description": "Opcional: nota ou reuniao."},
+                "origem": {
+                    "type": "string",
+                    "description": "Opcional: orion, reuniao ou importada.",
+                },
+                "desde": {"type": "string", "description": "Opcional: data inicial, AAAA-MM-DD."},
+                "ate": {"type": "string", "description": "Opcional: data final, AAAA-MM-DD."},
+            },
             obrigatorios=("consulta",),
             comandos=(
                 re.compile(
@@ -93,7 +120,8 @@ HABILIDADE = Habilidade(
         ),
         Acao(
             nome="ler_nota",
-            descricao="Lê uma nota do Cérebro pelo caminho que a busca devolveu.",
+            descricao="Lê uma nota do Cérebro pelo caminho que a busca devolveu, com as notas para "
+            "onde ela aponta e as que a citam.",
             nivel=Nivel.LEITURA,
             executar=_ler,
             parametros={

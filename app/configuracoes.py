@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import config as configuracao
-from app import dados, registros, segredos, uso
+from app import dados, embeddings, registros, segredos, uso
 from app.config import (
     ESCALAS,
     IDIOMAS_DA_REUNIAO,
@@ -378,10 +378,15 @@ class BaixaDoModelo(QThread):
         self.qual = qual  # "reuniao", "voz" (ouvir, modelo menor) ou "fala" (ler as respostas)
 
     def run(self) -> None:
-        baixar = {"reuniao": stt.baixar_modelo, "voz": stt.baixar_voz, "fala": tts.baixar_voz}
+        baixar = {
+            "reuniao": stt.baixar_modelo,
+            "voz": stt.baixar_voz,
+            "fala": tts.baixar_voz,
+            "busca": embeddings.baixar_modelo,
+        }
         try:
             baixar[self.qual]()
-        except stt.ErroDeVoz as erro:
+        except (stt.ErroDeVoz, embeddings.ErroDeModelo) as erro:
             self.terminou.emit(str(erro))
         else:
             self.terminou.emit("")
@@ -452,8 +457,29 @@ class AbaSeguranca(QWidget):
         self.estado_do_modelo.setText(f"Modelo de voz: {texto}. Fica em {stt.pasta_dos_modelos()}.")
 
     def baixando(self) -> bool:
-        baixas = (self.baixa, self.baixa_voz, self.baixa_fala)
+        baixas = (self.baixa, self.baixa_voz, self.baixa_fala, self.baixa_busca)
         return any(b is not None and b.isRunning() for b in baixas)
+
+    def _mostrar_busca(self) -> None:
+        baixado = embeddings.modelo_baixado()
+        self.botao_busca.setVisible(not baixado)
+        texto = "baixado e pronto" if baixado else "ainda não baixado; a busca fica só por texto"
+        self.estado_da_busca.setText(f"Modelo de busca por significado: {texto}.")
+
+    def _baixar_busca(self) -> None:
+        self.botao_busca.setEnabled(False)
+        self.estado_da_busca.setText("Baixando o modelo de busca…")
+        self.baixa_busca = BaixaDoModelo(self, qual="busca")
+        self.baixa_busca.terminou.connect(self._ao_baixar_busca)
+        self.baixa_busca.start()
+
+    @Slot(str)
+    def _ao_baixar_busca(self, erro: str) -> None:
+        self.botao_busca.setEnabled(True)
+        if erro:
+            self.estado_da_busca.setText(f"✖ {erro}")
+        else:
+            self._mostrar_busca()
 
     def _mostrar_fala(self) -> None:
         baixada = tts.voz_baixada()
@@ -612,6 +638,25 @@ class AbaSeguranca(QWidget):
         formulario_v.addRow(self.estado_da_fala)
         self._mostrar_fala()
 
+        cerebro_grupo = QGroupBox("Cérebro")
+        formulario_c = QFormLayout(cerebro_grupo)
+        formulario_c.addRow(
+            _apoio(
+                "As notas ficam em Documentos\\Orion\\Cerebro, em Markdown. A busca por "
+                "significado acha notas pelo sentido, não só pela palavra, e roda neste "
+                "computador: o texto das notas não sai dele para isso. Notas privadas nunca vão "
+                "ao modelo."
+            )
+        )
+        self.baixa_busca: BaixaDoModelo | None = None
+        self.botao_busca = QPushButton(f"BAIXAR O MODELO DE BUSCA ({embeddings.TAMANHO})")
+        self.botao_busca.setAutoDefault(False)
+        self.botao_busca.clicked.connect(self._baixar_busca)
+        self.estado_da_busca = _apoio("")
+        formulario_c.addRow(self.botao_busca)
+        formulario_c.addRow(self.estado_da_busca)
+        self._mostrar_busca()
+
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
         self.retencao = QSpinBox()
@@ -623,7 +668,7 @@ class AbaSeguranca(QWidget):
         formulario.addRow(_apoio(f"Em {registros.pasta()}. Vale na próxima abertura."))
 
         layout = QVBoxLayout(self)
-        for grupo in (confirmacao, permitido, reunioes, voz, logs):
+        for grupo in (confirmacao, permitido, reunioes, voz, cerebro_grupo, logs):
             layout.addWidget(grupo)
         layout.addStretch()
 
