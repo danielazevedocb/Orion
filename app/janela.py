@@ -82,6 +82,7 @@ from app.paineis import (
 from app.painel_calendario import PainelCalendario
 from app.painel_cerebro import PainelCerebro
 from app.painel_clima import PainelClima
+from app.painel_mapa import PainelMapa
 from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
@@ -470,6 +471,9 @@ class Janela(QWidget):
         direita.addWidget(self.abas)
         self.linha_do_tempo = LinhaDoTempo(animar)
         direita.addWidget(self.linha_do_tempo, stretch=3)
+        self.painel_mapa = PainelMapa()
+        self.painel_mapa.conectar.connect(self.abrir_ajustes)
+        direita.addWidget(self.painel_mapa)
         self.painel_clima = PainelClima()
         self.painel_clima.conectar.connect(self.abrir_ajustes)
         direita.addWidget(self.painel_clima)
@@ -503,7 +507,7 @@ class Janela(QWidget):
         passos = self.aba_passos.isChecked()
         self.abas.setVisible(estreita)
         self.linha_do_tempo.setVisible(not estreita or passos)
-        for painel in (self.painel_clima, self.painel_calendario):
+        for painel in (self.painel_mapa, self.painel_clima, self.painel_calendario):
             painel.setVisible(not estreita)  # nas abas, só passos e avisos
         self.notificacoes.setVisible(not estreita or not passos)
         if not estreita or not passos:
@@ -936,6 +940,7 @@ class Janela(QWidget):
             self.painel_gpu.setVisible(not self.config.ocultar_gpu)
             self.painel_calendario.atualizar()  # as contas liberadas podem ter mudado
             self.painel_clima.atualizar()  # e a cidade
+            self.painel_mapa.atualizar()
             self._ao_mudar_rede()
             self.entrada.setFocus()
 

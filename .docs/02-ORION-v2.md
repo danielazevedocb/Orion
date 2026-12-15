@@ -263,7 +263,7 @@ Cartão central na primeira abertura do dia ou por "bom dia":
 
 ## D8. Checklist visual da v2
 
-- [ ] Painéis de clima, calendário e mapa, com estado "conectar" (calendário e clima feitos; falta o mapa)
+- [x] Painéis de clima, calendário e mapa, com estado "conectar" (o mapa é desenhado por código: grade ciano e marca da cidade, sem ruas)
 - [ ] Seletor com modo AUTO
 - [x] Botão de microfone e estados Ouvindo, Falando, Interrompido
 - [x] Selo de gravação, contorno vermelho e lembrete aos participantes
