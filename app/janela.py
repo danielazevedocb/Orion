@@ -78,6 +78,7 @@ from app.paineis import (
     animar_entrada,
     brilho,
 )
+from app.painel_cerebro import PainelCerebro
 from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
@@ -244,6 +245,7 @@ class Janela(QWidget):
         self.falante = tts.Falante()  # lê as respostas quando a voz está ligada
         self._falou_em_fluxo = False  # a resposta atual já foi falada aos pedaços
         self._vigia_falhou = False  # a escuta por "Orion" caiu: só volta ao religar a voz
+        self.painel_cerebro: PainelCerebro | None = None
         self._cortada_por_voz = False  # "Orion" cortou a fala (vem de outra thread)
 
         self._entrou = False  # a entrada dos painéis roda uma vez
@@ -262,6 +264,8 @@ class Janela(QWidget):
 
         atalho = QShortcut(QKeySequence("Ctrl+,"), self)
         atalho.activated.connect(self.abrir_ajustes)
+        cerebro_atalho = QShortcut(QKeySequence("Ctrl+K"), self)
+        cerebro_atalho.activated.connect(self.abrir_cerebro)
         falar = QShortcut(QKeySequence(Qt.Key.Key_F9), self)
         falar.activated.connect(self.falar)
         # Os diálogos são outras janelas: neles o Esc continua só fechando o diálogo.
@@ -384,6 +388,9 @@ class Janela(QWidget):
         self.relogio_da_voz = QTimer(self)
         self.relogio_da_voz.timeout.connect(self._atualizar_voz)
         self.relogio_da_voz.start(150)
+        self.botao_cerebro = QPushButton("CÉREBRO")
+        self.botao_cerebro.setToolTip("Notas e busca (Ctrl+K)")
+        self.botao_cerebro.clicked.connect(self.abrir_cerebro)
         self.ajustes = QPushButton("AJUSTES")
         self.ajustes.setToolTip("Configurações (Ctrl+,)")
         self.ajustes.clicked.connect(self.abrir_ajustes)
@@ -405,6 +412,7 @@ class Janela(QWidget):
             linha.addWidget(botao)
         linha.addStretch()
         linha.addWidget(microfone)
+        linha.addWidget(self.botao_cerebro)
         linha.addWidget(self.ajustes)
         return cabecalho
 
@@ -888,6 +896,15 @@ class Janela(QWidget):
             log.warning("não foi possível salvar o perfil ativo", exc_info=True)
             self.notificacoes.adicionar("erro", "Não consegui salvar o perfil ativo.")
         self._ao_mudar_rede()
+
+    def abrir_cerebro(self) -> None:
+        """Uma só janela do Cérebro: aberta, só volta ao primeiro plano."""
+        if self.painel_cerebro is None:
+            self.painel_cerebro = PainelCerebro(self)
+        self.painel_cerebro.show()
+        self.painel_cerebro.raise_()
+        self.painel_cerebro.activateWindow()
+        self.painel_cerebro.consulta.setFocus()
 
     def abrir_ajustes(self) -> None:
         if self._pedido is None:
@@ -1388,6 +1405,8 @@ class Janela(QWidget):
         if self.processador.estado().fase != "ocioso":
             self.hide()  # carregar o modelo não se interrompe; a espera não precisa aparecer
         self.processador.fechar()  # o que falta transcrever fica para "transcrever reunião"
+        if self.painel_cerebro is not None:
+            self.painel_cerebro.close()  # espera a tarefa em curso: ela mexe no índice
         self.relogio_da_voz.stop()
         self.ditado.desligar()  # solta o microfone e o modelo
         self.falante.desligar()  # e a saída de som

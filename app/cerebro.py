@@ -13,7 +13,7 @@ import os
 import re
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -76,6 +76,7 @@ class Resultado:
     origem: str
     via: str = "texto"  # "texto", "significado", "texto e significado" ou "link"
     criada: str = ""
+    privada: bool = False
 
 
 @dataclass(frozen=True)
@@ -144,6 +145,12 @@ def trechos_de(titulo: str, texto: str) -> list[str]:
     if atual:
         pedacos.append(atual)
     return [f"{titulo}\n{p}" for p in pedacos[:TRECHOS_POR_NOTA]] or [titulo]
+
+
+def _inicio(trecho: str | None) -> str:
+    """O começo do texto de um trecho, sem o título que foi colado na frente."""
+    corpo = (trecho or "").split("\n", 1)[-1]
+    return " ".join(re.sub(r"[*_`#>]+", "", corpo).split())[:160]
 
 
 def _nome_seguro(titulo: str) -> str:
@@ -436,6 +443,138 @@ class Cerebro:
         finally:
             con.close()
 
+    # --- o usuário, pela interface: vê tudo, inclusive o que é privado ---
+
+    def abrir(self, caminho: str) -> Nota:
+        """Para o painel: lê qualquer nota, privada ou não."""
+        arquivo = self.resolver(caminho)
+        if arquivo.stat().st_size > ARQUIVO_MAXIMO:
+            raise ErroDeFerramenta("Essa nota é grande demais para abrir aqui.")
+        return _ler(arquivo, self.notas.resolve())
+
+    def listar(
+        self,
+        limite: int = 50,
+        tipo: str | None = None,
+        origem: str | None = None,
+        desde: str | None = None,
+        ate: str | None = None,
+    ) -> list[Resultado]:
+        """As notas mais novas primeiro, privadas incluídas (é o painel do próprio usuário)."""
+        filtro, parametros = self._filtros(True, tipo, origem, desde, ate)
+        self.sincronizar()
+        con = self._conectar()
+        try:
+            linhas = con.execute(
+                "SELECT n.caminho, n.titulo, n.origem, n.criada, n.privada, "
+                "(SELECT texto FROM trechos t WHERE t.caminho = n.caminho ORDER BY ordem LIMIT 1) "
+                f"FROM notas n WHERE 1 = 1 {filtro} ORDER BY n.criada DESC, n.caminho LIMIT ?",
+                (*parametros, max(1, min(limite, 500))),
+            ).fetchall()
+        finally:
+            con.close()
+        return [Resultado(c, t, _inicio(x), o, "", cr, bool(p)) for c, t, o, cr, p, x in linhas]
+
+    def links_da_nota(self, caminho: str) -> list[tuple[str, str | None]]:
+        """(texto do [[link]], nota para onde aponta ou None se ainda não existe)."""
+        self.sincronizar()
+        con = self._conectar()
+        try:
+            return con.execute(
+                "SELECT alvo, destino FROM links WHERE origem = ? ORDER BY alvo", (caminho,)
+            ).fetchall()
+        finally:
+            con.close()
+
+    def definir_privada(self, caminho: str, privada: bool) -> str:
+        """Marca ou desmarca a nota como privada e a leva para (ou tira de) `Privado/`.
+
+        Devolve o caminho novo. Links por nome continuam valendo; só o caminho muda.
+        """
+        arquivo = self.resolver(caminho)
+        base = self.notas.resolve()
+        relativo = Path(arquivo.relative_to(base))
+        partes = list(relativo.parts)
+        na_pasta = [i for i, p in enumerate(partes[:-1]) if p.lower() == PASTA_PRIVADA]
+        texto = arquivo.read_text(encoding="utf-8", errors="replace")
+        campos, corpo = cabecalho(texto)
+        # O cabeçalho passa a dizer a verdade, e uma nota sem cabeçalho ganha um mínimo.
+        campos["privado"] = "sim" if privada else "nao"
+        novo = "---\n" + "\n".join(f"{k}: {v}" for k, v in campos.items()) + "\n---\n" + corpo
+        if privada and not na_pasta:
+            partes.insert(0, "Privado")
+        elif not privada and na_pasta:
+            partes = [p for i, p in enumerate(partes) if i not in na_pasta]
+        destino = base.joinpath(*partes)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        if destino != arquivo:
+            destino = self._livre(destino)
+        destino.write_text(novo, encoding="utf-8")
+        if destino != arquivo:
+            arquivo.unlink()
+        self._limpar_pastas_vazias(arquivo.parent, base)
+        self.sincronizar()
+        return destino.relative_to(base).as_posix()
+
+    @staticmethod
+    def _livre(destino: Path) -> Path:
+        numero, atual = 1, destino
+        while atual.exists():
+            numero += 1
+            atual = destino.with_name(f"{destino.stem} ({numero}){destino.suffix}")
+        return atual
+
+    @staticmethod
+    def _limpar_pastas_vazias(pasta_: Path, base: Path) -> None:
+        while pasta_ != base and pasta_.is_relative_to(base):
+            try:
+                pasta_.rmdir()  # só funciona se estiver vazia
+            except OSError:
+                return
+            pasta_ = pasta_.parent
+
+    def salvar_corpo(self, caminho: str, texto: str) -> None:
+        """Troca o texto da nota e mantém o cabeçalho. Senha e chave não entram."""
+        arquivo = self.resolver(caminho)
+        texto = texto.strip("\n")
+        if len(texto.encode("utf-8")) > ARQUIVO_MAXIMO:
+            raise ErroDeFerramenta("O texto é grande demais para uma nota.")
+        if (mascarado := ocultar(texto)) != texto:
+            raise ErroDeFerramenta(
+                "O texto parece ter senha, chave ou documento pessoal, e isso não fica no "
+                f"Cérebro. Trecho mascarado: {mascarado[:80]!r}"
+            )
+        antigo = arquivo.read_text(encoding="utf-8", errors="replace")
+        achado = _FRONT.match(antigo)
+        cabecalho_antigo = antigo[: achado.end()] if achado else ""
+        arquivo.write_text(f"{cabecalho_antigo}{texto}\n", encoding="utf-8")
+        self.sincronizar()
+
+    def apagar(self, caminho: str) -> None:
+        arquivo = self.resolver(caminho)
+        base = self.notas.resolve()
+        arquivo.unlink()
+        self._limpar_pastas_vazias(arquivo.parent, base)
+        self.sincronizar()
+
+    def incorporar_tudo(self, progresso: Callable[[int, int], None] = lambda feitos, total: None):
+        """Calcula os vetores que faltam, avisando o andamento. Sem o modelo, não faz nada."""
+        self.sincronizar()
+        total = self.pendentes()
+        feitos = 0
+        progresso(0, total)
+        while feitos < total:
+            con = self._conectar()
+            try:
+                dado = self._incorporar(con, VETORES_POR_BUSCA)
+                con.commit()
+            finally:
+                con.close()
+            if not dado:
+                break
+            feitos += dado
+            progresso(min(feitos, total), total)
+
     # --- busca ---
 
     @staticmethod
@@ -490,7 +629,18 @@ class Cerebro:
             texto = self._por_texto(con, match, filtro, parametros) if match else []
             significado = self._por_significado(con, consulta, filtro, parametros)
             fundidos = self._fundir(texto, significado)[:limite]
-            return self._com_vizinhas(con, fundidos, incluir_privadas)
+            achados = self._com_vizinhas(con, fundidos, incluir_privadas)
+            if incluir_privadas and achados:  # o painel mostra o cadeado
+                marcas = ",".join("?" * len(achados))
+                privadas = {
+                    c
+                    for (c,) in con.execute(
+                        f"SELECT caminho FROM notas WHERE privada = 1 AND caminho IN ({marcas})",
+                        [r.caminho for r in achados],
+                    )
+                }
+                achados = [replace(r, privada=r.caminho in privadas) for r in achados]
+            return achados
         finally:
             con.close()
 
