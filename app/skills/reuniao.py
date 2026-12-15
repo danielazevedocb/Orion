@@ -1,10 +1,12 @@
 """Habilidade: gravar o áudio de uma reunião (som do sistema e microfone)."""
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 import openai
 
+from app import cerebro
 from app import config as configuracao
 from app.permissoes import Opcao
 from app.skills import Acao, Contexto, Habilidade, Nivel
@@ -128,6 +130,22 @@ def _preparar_resumo(args: dict, contexto: Contexto) -> tuple[str, str]:
     return f"RESUMIR a ata '{ata.name}'", f"{destino}\n\nO resumo entra na própria ata."
 
 
+def _guardar_no_cerebro(ata: Path, texto: str, feito: str) -> str:
+    """O resumo vira nota. Falhar aqui não desfaz o resumo, que já está na ata."""
+    campos, _ = cerebro.cabecalho(texto)
+    confidencial = resumo.eh_confidencial(texto)
+    try:
+        data = datetime.fromisoformat(campos.get("data", ""))
+    except ValueError:
+        data = datetime.now()
+    titulo = campos.get("titulo") or f"Reunião de {data:%d/%m/%Y %H:%M}"
+    try:
+        cerebro.Cerebro().gravar_resumo_de_reuniao(ata, titulo, feito, confidencial, data)
+    except OSError:
+        return " (a nota no Cérebro falhou)"
+    return " e no Cérebro" + (", como nota privada" if confidencial else "")
+
+
 def _resumir(args: dict, contexto: Contexto) -> tuple[bool, str]:
     from app import llm
     from app.segredos import obter_chave
@@ -162,7 +180,8 @@ def _resumir(args: dict, contexto: Contexto) -> tuple[bool, str]:
     if not feito:
         raise ErroDeFerramenta("Não há fala na ata ou o modelo não respondeu. Nada foi gravado.")
     resumo.gravar(ata, feito)
-    return True, f"Resumo gravado na ata '{ata.name}'.\n\n{feito}"
+    nota = _guardar_no_cerebro(ata, texto, feito)
+    return True, f"Resumo gravado na ata '{ata.name}'{nota}.\n\n{feito}"
 
 
 _COMECAR = r"(?:começa|começar|comece|inicia|iniciar|inicie)"

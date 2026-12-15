@@ -119,6 +119,13 @@ PEDIDOS = [
     Caso("pode parar a gravação", "parar_gravacao"),
     Caso("transcreve a gravação que ficou pendente", "transcrever_reuniao"),
     Caso("resume a ata da reunião de hoje", "resumir_reuniao"),
+    Caso("anota que a reunião com a Ana é na quinta", "anotar", {"texto": "reunião Ana quinta"}),
+    Caso("o que eu anotei sobre a reunião com a Ana?", "buscar_notas", {"consulta": "reunião Ana"}),
+    Caso(
+        "lê a nota Reunioes/2026-12-15_1000 Planejamento.md",
+        "ler_nota",
+        {"caminho": "2026-12-15_1000 Planejamento.md"},
+    ),
     Caso("como faço para gravar uma reunião no Teams?"),
     Caso(
         "responda o e-mail 1 confirmando a reunião",
@@ -281,6 +288,7 @@ def main() -> int:
                 "enviar_email",
                 "iniciar_gravacao",
                 "resumir_reuniao",
+                "anotar",
             }
             & set(nomes)
         )

@@ -48,6 +48,11 @@ def _das_reunioes(destino: Path) -> bool:
     return destino.is_relative_to((raiz() / "Reunioes").resolve())
 
 
+def _do_cerebro(destino: Path) -> bool:
+    """As notas têm a busca própria, que esconde as privadas: esta ferramenta não as abre."""
+    return destino.is_relative_to((raiz() / "Cerebro").resolve())
+
+
 def _oculto(partes: tuple[str, ...]) -> bool:
     return any(parte.startswith(".") for parte in partes)
 
@@ -100,6 +105,10 @@ def resolver(caminho: str) -> Path:
     destino = Path(pedido).resolve() if absoluto else (principal / pedido).resolve()
     if _das_reunioes(destino):
         raise ErroDeFerramenta("As atas de reunião ficam fora do meu alcance. Abra-as você mesmo.")
+    if _do_cerebro(destino):
+        raise ErroDeFerramenta(
+            "As notas do Cérebro não se abrem por aqui: use a busca nas notas ou abra-as você."
+        )
     if destino.is_relative_to(principal):
         return destino
     for base in extras() if absoluto else ():
@@ -120,7 +129,9 @@ def listar(pasta: str = "") -> str:
         (
             p
             for p in destino.iterdir()
-            if (na_principal or not p.name.startswith(".")) and not _das_reunioes(p.resolve())
+            if (na_principal or not p.name.startswith("."))
+            and not _das_reunioes(p.resolve())
+            and not _do_cerebro(p.resolve())
         ),
         key=lambda p: (not p.is_dir(), p.name.lower()),
     )

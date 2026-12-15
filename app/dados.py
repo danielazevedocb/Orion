@@ -6,8 +6,8 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
+from app import cerebro, registros, segredos, uso
 from app import config as configuracao
-from app import registros, segredos, uso
 from app.config import NOMES_DE_PERFIL, Config, erro_na_url, host
 from app.filtro import ocultar
 from app.permissoes import MODOS
@@ -150,6 +150,12 @@ def apagar_tudo(config: Config) -> list[str]:
         "logs": list(registros.pasta().glob(f"{registros.ARQUIVO}*")),
         "configurações": [configuracao.caminho(), *pasta_dos_ajustes.glob("*.tmp")],
         "contagem de uso": [uso.caminho(), *uso.caminho().parent.glob("*.tmp")],
+        # O índice guarda o texto das notas, inclusive das privadas; as notas em si ficam.
+        "índice do Cérebro": [
+            cerebro.caminho_do_indice(),
+            cerebro.caminho_do_indice().with_suffix(".db-journal"),
+            cerebro.caminho_do_indice().with_suffix(".db-wal"),
+        ],
     }
     for nome, caminhos in alvos.items():
         try:

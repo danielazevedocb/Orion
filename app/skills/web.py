@@ -39,7 +39,7 @@ HABILIDADE = Habilidade(
             comandos=(
                 re.compile(
                     r"(?:pesquisar|pesquise|pesquisa|buscar|busque|busca|procurar|procure)\s+"
-                    r"(?:na\s+(?:web|internet)\s+)?(?:por\s+|sobre\s+)?(?P<consulta>.+)$",
+                    r"(?!(?:nas?\s+)?(?:minhas\s+)?notas\b)(?:na\s+(?:web|internet)\s+)?(?:por\s+|sobre\s+)?(?P<consulta>.+)$",
                     re.IGNORECASE,
                 ),
             ),
