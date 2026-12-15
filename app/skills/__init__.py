@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from app.filtro import ocultar
-from app.permissoes import Modo, Nivel, Pergunta, pode_lembrar, precisa_confirmar
+from app.permissoes import Modo, Nivel, Opcao, Pergunta, pode_lembrar, precisa_confirmar
 from app.tools import ErroDeFerramenta, ForaDaPasta
 
 log = logging.getLogger(__name__)
@@ -40,6 +40,8 @@ class Contexto:
         self.emails: dict[str, tuple[str, str]] = {}  # número → (conta, id no Outlook)
         self.rascunhos: dict[str, tuple[str, str]] = {}  # número → (conta, id no Outlook)
         self.rascunhos_salvos = 0  # só cresce: um número enviado não volta a ser usado
+        self.escolhas: dict[str, bool] = {}  # ação → opção marcada no cartão de confirmação
+        self.gravador = None  # a janela coloca o gravador de reuniões aqui
         self.aprovados: dict[str, str] = {}  # rascunho → impressão do que o usuário viu
         self.modo = modo
         self.lembradas: set[str] = set()  # nomes de ações; nunca vai para o disco
@@ -86,6 +88,7 @@ class Acao:
     ordem: int = 50
     # Para parâmetros que mudam com o app aberto; vale no lugar de `parametros` no esquema.
     parametros_atuais: Callable[[], dict[str, dict]] | None = None
+    opcao: Opcao | None = None  # caixa extra no cartão de confirmação
 
 
 @dataclass(frozen=True)
@@ -102,7 +105,8 @@ def descobrir() -> list[Habilidade]:
     ]
 
 
-Confirmar = Callable[[Pergunta], tuple[bool, bool]]  # devolve (autorizado, lembrar)
+# Devolve (autorizado, lembrar) ou (autorizado, lembrar, opção marcada).
+Confirmar = Callable[[Pergunta], tuple]
 
 
 def negar(pergunta: Pergunta) -> tuple[bool, bool]:
@@ -202,9 +206,14 @@ class Registro:
         else:
             resumo, detalhe = acao.preparar(dados, contexto)
         oferecer = pode_lembrar(contexto.modo, acao.nivel)
-        autorizado, lembrar = confirmar(
-            Pergunta(resumo, detalhe, acao.nivel, contexto.modo, oferecer)
+        resposta = confirmar(
+            Pergunta(resumo, detalhe, acao.nivel, contexto.modo, oferecer, acao.opcao)
         )
+        autorizado, lembrar = resposta[0], resposta[1]
+        if autorizado and acao.opcao is not None:
+            contexto.escolhas[acao.nome] = (
+                bool(resposta[2]) if len(resposta) > 2 else acao.opcao.padrao
+            )
         log.info("%s %s pelo usuário", acao.nome, "autorizado" if autorizado else "recusado")
         if autorizado and lembrar and oferecer:
             contexto.lembradas.add(acao.nome)

@@ -41,6 +41,7 @@ from app.config import (
     ORCAMENTO_MAXIMO,
     QUADROS,
     RETENCAO_MAXIMA,
+    REUNIAO_MINUTOS,
     SUGESTOES_DE_MODELO,
     Config,
     Perfil,
@@ -448,6 +449,21 @@ class AbaSeguranca(QWidget):
         self.contas = ListaDeContas(config.contas_liberadas)
         listas.addWidget(self.contas)
 
+        reunioes = QGroupBox("Reuniões")
+        formulario_r = QFormLayout(reunioes)
+        self.duracao_reuniao = QSpinBox()
+        self.duracao_reuniao.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.duracao_reuniao.setRange(*REUNIAO_MINUTOS)
+        self.duracao_reuniao.setSuffix(" min")
+        self.duracao_reuniao.setValue(config.reuniao_duracao_maxima_min)
+        formulario_r.addRow("Duração máxima da gravação", self.duracao_reuniao)
+        formulario_r.addRow(
+            _apoio(
+                "A gravação para sozinha ao chegar a esse tempo e o áudio é guardado. "
+                "Vale na próxima gravação."
+            )
+        )
+
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
         self.retencao = QSpinBox()
@@ -459,7 +475,7 @@ class AbaSeguranca(QWidget):
         formulario.addRow(_apoio(f"Em {registros.pasta()}. Vale na próxima abertura."))
 
         layout = QVBoxLayout(self)
-        for grupo in (confirmacao, permitido, logs):
+        for grupo in (confirmacao, permitido, reunioes, logs):
             layout.addWidget(grupo)
         layout.addStretch()
 
@@ -693,6 +709,7 @@ class Configuracoes(QDialog):
             pastas_extras=self.seguranca.pastas.liberadas(),
             programas_extras=self.seguranca.programas.liberados(),
             contas_liberadas=self.seguranca.contas.liberadas(),
+            reuniao_duracao_maxima_min=self.seguranca.duracao_reuniao.value(),
             troca_automatica=self.troca.isChecked(),
             orcamento_mensal=self.uso.limite.value(),
             bloquear_no_orcamento=self.uso.bloquear.isChecked(),
@@ -776,6 +793,10 @@ class Configuracoes(QDialog):
             self.apagar_tudo()
 
     def apagar_tudo(self) -> None:
+        # Arquivo aberto não se apaga no Windows: a gravação em curso termina antes.
+        gravador = getattr(self.parent(), "gravador", None)
+        if gravador is not None:
+            gravador.parar()
         falhas = dados.apagar_tudo(self.config)
         if falhas:
             texto = f"Não consegui apagar: {', '.join(falhas)}. O resto foi apagado."

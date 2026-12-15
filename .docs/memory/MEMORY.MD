@@ -23,9 +23,9 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-v2, fase 6 (e-mails): leitura, rascunhos e envio implementados em 2026-12-15; falta o teste manual de um envio real. Depois, fase 7 (reuniões).
+v2, fase 6 (e-mails): leitura, rascunhos e envio implementados em 2026-12-15; falta o teste manual de um envio real. Fase 7 (reuniões): 7a (captura) implementada em 2026-12-15; faltam transcrição (7b) e resumo (7c). Confidencial por padrão e modelos em `C:`.
 
 ## Pendências
 
-- v2: autorização da empresa para a conta corporativa, voz em português, vault a importar, pasta do Cérebro, disco dos modelos ([questões v2](../02-ORION-v2.md#questoes-v2)).
+- v2: autorização da empresa para a conta corporativa, voz em português, vault a importar, pasta do Cérebro ([questões v2](../02-ORION-v2.md#questoes-v2)).
 - v3: site de suporte, máquinas remotas, pastas e contas do mapa, fase do mapa, `gh` CLI ([questões v3](../03-ORION-v3.md#questoes-v3)).

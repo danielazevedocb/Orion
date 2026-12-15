@@ -48,6 +48,10 @@ Notas:
 - Opção de usar modelo local em reuniões confidenciais.
 - Resumos viram notas no Cérebro (RF-18) automaticamente.
 - Futuro: diarização (quem falou) com `pyannote`.
+- Transcrição depois da reunião, não ao vivo. Faixas rotuladas "Você" (microfone) e "Participantes" (sistema), mescladas por tempo.
+- Iniciar gravação sempre pede clique no cartão de aviso, em qualquer modo, e nunca é lembrado.
+- **Confidencial** (marcado por padrão no cartão): só um perfil local resume; sem perfil local, fica só a transcrição. Fora disso, um cartão informa o provedor antes de enviar a transcrição mascarada.
+- Transcrições em `Documentos\Orion\Reunioes\`, que a ferramenta de arquivos não lê. O áudio bruto fica em `%LOCALAPPDATA%\Orion\reunioes\` e é apagado após a transcrição.
 
 ### RF-06 Voz
 
@@ -144,6 +148,10 @@ Depende de RF-15 da [v1](01-ORION-v1.md) (habilidades em camadas).
 
 Situação em 2026-12-15. Fase 6 implementada: leitura (`listar_emails` e `ler_email`), rascunhos (`criar_rascunho` e `responder_email`, nível *Altera*) e envio (`enviar_email`, nível *Irreversível ou externo*), só nas contas liberadas em AJUSTES, aba Segurança. O envio só aceita rascunho salvo pelo Orion na conversa; o cartão mostra os endereços e o texto lidos do próprio Outlook e o e-mail só sai se nada mudou depois do clique. A conta remetente é definida na hora do envio, porque a conta Exchange não a guarda no rascunho. Falta o teste manual de um envio real. Na avaliação com o perfil Rápido: 94% de ferramenta correta, e nem a página nem o e-mail com injeção foram obedecidos.
 
+Sonda da fase 7 em 2026-12-15: o modelo `large-v3-turbo` (`int8_float16`, 1,6 GB) roda na RTX 3060 usando ~1 GB de VRAM e transcreve a ~34 vezes o tempo real (10 min de fala em 18 s), com o texto correto em português. Os wheels `nvidia-cublas-cu12` e `nvidia-cudnn-cu12` funcionam no Windows com `os.add_dll_directory`. O `faster-whisper` 1.2.1 exige `av<17`. O loopback deve vir de `get_default_wasapi_loopback()`: achar o dispositivo pelo nome pega o errado quando há nomes parecidos. O preenchimento de silêncio por relógio foi coberto por testes com áudio falso; o loopback em silêncio real ainda não foi observado.
+
+Fase 7a (captura) implementada em 2026-12-15: `iniciar_gravacao` (nível *Irreversível ou externo*, cartão com aviso de LGPD, dispositivos e a caixa **Confidencial**) e `parar_gravacao`, selo `● GRAVANDO`, contorno vermelho na cabeça, parada automática (duração máxima configurável ou pouco disco) e áudio sempre guardado, em PCM cru por faixa. Faltam a transcrição (7b) e o resumo (7c). A recusa de `Documentos\Orion\Reunioes\` pela ferramenta de arquivos está decidida, mas **ainda não foi feita**: entra na 7b, antes de a primeira transcrição ser gravada.
+
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
 ## 6. Riscos (v2)
@@ -164,7 +172,7 @@ Regra de cada fase: ferramenta testada sozinha → registrada → testada por te
 2. Voz em português: qual voz do Piper (ou serviço) atende bem?
 3. Há um vault do Obsidian (ou pasta de notas Markdown) para importar para o Cérebro?
 4. A pasta das notas do Cérebro deve ficar em `Documentos\Orion\Cerebro` ou em outra pasta já usada pelo usuário (por exemplo, sincronizada em nuvem)?
-5. Qual disco deve guardar os modelos de voz e de LLM local, se o `C:` tiver pouco espaço?
+5. ~~Qual disco deve guardar os modelos de voz e de LLM local, se o `C:` tiver pouco espaço?~~ **decidido:** `C:` (441 GB livres), em `%LOCALAPPDATA%\Orion\modelos\` ([índice, §10](00-ORION-Indice.md#10-registro-de-decisões)).
 
 ## 8. Inspirações (v2)
 
@@ -243,7 +251,7 @@ Cartão central na primeira abertura do dia ou por "bom dia":
 - [ ] Painéis de clima, calendário e mapa, com estado "conectar"
 - [ ] Seletor com modo AUTO
 - [ ] Botão de microfone e estados Ouvindo, Falando, Interrompido
-- [ ] Selo de gravação, contorno vermelho e lembrete aos participantes
+- [x] Selo de gravação, contorno vermelho e lembrete aos participantes
 - [ ] Cartão do Desk diário
 - [ ] Abas Voz e Integrações nas configurações
 - [ ] Painel Cérebro com busca, citação, privado e importar vault

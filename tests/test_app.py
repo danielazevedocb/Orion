@@ -327,6 +327,7 @@ def test_criar_arquivo_espera_a_confirmacao(janela_falsa, monkeypatch, pasta_ori
 
     class Dialogo:
         lembrar = False
+        opcao_marcada = False
 
         def __init__(self, pergunta, ocultados, parent):
             pedidos.append(pergunta)
@@ -409,3 +410,36 @@ def test_dialogos_do_historico_em_portugues(janela_falsa):
     assert apagar.text() == "Apagar 1 mensagem"
     assert limpeza.defaultButton().text() == "Cancelar"
     assert (edicao.okButtonText(), edicao.cancelButtonText()) == ("Salvar", "Cancelar")
+
+
+@pytest.mark.parametrize("marcada", [True, False])
+def test_caixa_confidencial_do_cartao_chega_a_gravacao(janela_falsa, monkeypatch, marcada):
+    from test_gravacao import AudioFalso, Relogio
+
+    from app.voice.captura import Gravador
+
+    janela, enviar, _ = janela_falsa
+    janela.modo_comando.setChecked(True)
+    relogio = Relogio()
+    janela.gravador = Gravador(AudioFalso(relogio=relogio), relogio)
+    janela.contexto.gravador = janela.gravador
+
+    class Dialogo:
+        lembrar = False
+        opcao_marcada = marcada
+
+        def __init__(self, pergunta, ocultados, parent):
+            pass
+
+        def exec(self):
+            return 1
+
+        def deleteLater(self):
+            pass
+
+    monkeypatch.setattr(modulo_janela, "Confirmacao", Dialogo)
+
+    enviar("gravar reunião")
+
+    assert janela.gravador.ativa
+    assert janela.gravador.parar().confidencial is marcada

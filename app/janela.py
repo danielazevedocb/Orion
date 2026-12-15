@@ -72,6 +72,7 @@ from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
 from app.tools import arquivos
+from app.voice import captura
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ PADRAO_PERFIL = re.compile(
 )
 LARGURA_LATERAL = 210
 LARGURA_SEM_ABAS = 1280  # abaixo disto a coluna direita mostra um painel por vez
+SELO_COMPLETO_A_PARTIR_DE = 1150  # abaixo disto o selo mostra só ● e o tempo
 LIMITE_DO_DETALHE = 4000
 CONVITE = "Escreva sua mensagem para o ORION…"
 TROCA_DE_EXEMPLO_MS = 4000
@@ -133,6 +135,7 @@ class Pedido(QThread):
         self._decidido = threading.Event()
         self._autorizado = False
         self._lembrar = False
+        self._opcao = False
         self.comando = False  # veio do modo COMANDO
         # Próprio: o Qt esquece o pedido de interrupção quando a thread termina.
         self.cancelado = False
@@ -149,21 +152,22 @@ class Pedido(QThread):
             else:
                 self.falhou.emit(resposta, "", 0)
 
-    def confirmar(self, pergunta: Pergunta) -> tuple[bool, bool]:
+    def confirmar(self, pergunta: Pergunta) -> tuple[bool, bool, bool]:
         """Chamado nesta thread; espera a resposta da janela."""
         self._decidido.clear()
-        self._autorizado = self._lembrar = False
+        self._autorizado = self._lembrar = self._opcao = False
         self.pediu_confirmacao.emit(pergunta)
         # Espera curta e repetida: fechar a janela precisa destravar a thread.
         while not self._decidido.wait(0.1):
             if self.isInterruptionRequested():
-                return False, False
+                return False, False, False
         autorizado = self._autorizado and not self.isInterruptionRequested()
-        return autorizado, autorizado and self._lembrar
+        return autorizado, autorizado and self._lembrar, self._opcao
 
-    def responder(self, autorizado: bool, lembrar: bool = False) -> None:
+    def responder(self, autorizado: bool, lembrar: bool = False, opcao: bool = False) -> None:
         self._autorizado = autorizado
         self._lembrar = lembrar
+        self._opcao = opcao
         self._decidido.set()
 
 
@@ -202,6 +206,9 @@ class Janela(QWidget):
         self._resposta_sem_internet = False  # um modelo local respondeu no lugar do provedor
         self.config = configuracao.carregar()
         self.contexto = Contexto(self.config.modo_confirmacao)
+        self.gravador = captura.Gravador()
+        self.contexto.gravador = self.gravador
+        self._gravando = False
 
         self._entrou = False  # a entrada dos painéis roda uma vez
         self.cabeca = Cabeca()
@@ -303,6 +310,15 @@ class Janela(QWidget):
         self.tentar.setToolTip("Testar de novo a conexão com o provedor")
         self.tentar.clicked.connect(self.tentar_de_novo)
         self.tentar.hide()
+        self.selo_gravacao = QPushButton()
+        self.selo_gravacao.setObjectName("gravando")
+        self.selo_gravacao.setAccessibleName("Parar a gravação")
+        self.selo_gravacao.setToolTip("Parar a gravação e guardar o áudio")
+        self.selo_gravacao.clicked.connect(self.parar_gravacao)
+        self.selo_gravacao.hide()
+        self.relogio_de_gravacao = QTimer(self)
+        self.relogio_de_gravacao.timeout.connect(self._atualizar_gravacao)
+        self.relogio_de_gravacao.start(500)
 
         perfil = self.config.perfil_ativo
         pronto = eh_local(perfil.url) or obter_chave(perfil)[0]
@@ -320,7 +336,7 @@ class Janela(QWidget):
             self.perfis.addButton(botao)
             self.botoes_de_perfil[nome] = botao
 
-        microfone = QPushButton("MICROFONE")
+        microfone = self.botao_microfone = QPushButton("MICROFONE")
         microfone.setEnabled(False)
         microfone.setToolTip("A voz chega na v2")
         self.ajustes = QPushButton("AJUSTES")
@@ -333,6 +349,8 @@ class Janela(QWidget):
         linha.addSpacing(12)
         linha.addWidget(self.indicador)
         linha.addWidget(self.tentar)
+        linha.addSpacing(8)
+        linha.addWidget(self.selo_gravacao)
         linha.addStretch()
         linha.addWidget(self.modo_comando)
         linha.addWidget(self.modo_agente)
@@ -929,6 +947,42 @@ class Janela(QWidget):
             f"Mascarado antes de ir ao modelo neste pedido: {resumir(self._achados)}.",
         )
 
+    MOTIVOS_DA_PARADA = {
+        "limite": "Gravação parada: chegou à duração máxima. O áudio foi guardado.",
+        "disco": "Gravação parada: pouco espaço em disco. O áudio foi guardado.",
+        "erro": "Gravação parada por um erro de áudio. O que foi captado foi guardado.",
+    }
+
+    def _atualizar_gravacao(self) -> None:
+        estado = self.gravador.estado()
+        if estado.ativa:
+            # Na janela mais estreita o cabeçalho não comporta o texto inteiro.
+            rotulo = "GRAVANDO " if self.width() >= SELO_COMPLETO_A_PARTIR_DE else ""
+            self.selo_gravacao.setText(f"● {rotulo}{captura.formatar(estado.decorrido)}")
+            if not self._gravando:
+                self._gravando = True
+                self.selo_gravacao.show()
+                self.botao_microfone.hide()  # é só um aviso de "chega na v2"; cede o lugar
+                self.cabeca.definir_gravando(True)
+            return
+        if self._gravando:
+            self._gravando = False
+            self.selo_gravacao.hide()
+            self.botao_microfone.show()
+            self.cabeca.definir_gravando(False)
+        if estado.parada_sozinha:
+            self.gravador.reconhecer()
+            texto = self.MOTIVOS_DA_PARADA.get(estado.parada_sozinha, "Gravação parada.")
+            self.notificacoes.adicionar("aviso", texto)
+
+    def parar_gravacao(self) -> None:
+        gravacao = self.gravador.parar()
+        if gravacao is not None:
+            self.notificacoes.adicionar(
+                "ok", f"Gravação parada: {captura.formatar(gravacao.duracao)}. Áudio guardado."
+            )
+        self._atualizar_gravacao()
+
     @Slot(object)
     def _ao_pedir_confirmacao(self, pergunta: Pergunta) -> None:
         pedido = self._pedido
@@ -938,10 +992,11 @@ class Janela(QWidget):
         self._confirmacao = Confirmacao(pergunta, len(self._achados), self)
         autorizado = self._confirmacao.exec() == QDialog.DialogCode.Accepted
         lembrar = autorizado and self._confirmacao.lembrar
+        opcao = self._confirmacao.opcao_marcada
         self._confirmacao.deleteLater()
         self._confirmacao = None
         self._definir_estado("pensando")
-        pedido.responder(autorizado, lembrar)
+        pedido.responder(autorizado, lembrar, opcao)
 
     @Slot(str, int)
     def _ao_tentar_de_novo(self, tipo: str, espera: int) -> None:
@@ -1091,6 +1146,8 @@ class Janela(QWidget):
         super().changeEvent(evento)
 
     def closeEvent(self, evento) -> None:  # noqa: N802
+        # Fechar a janela nunca descarta uma reunião: para e guarda o que foi captado.
+        self.relogio_de_gravacao.stop()
         if self._pedido is not None:
             self.hide()
             self._pedido.requestInterruption()
@@ -1099,6 +1156,9 @@ class Janela(QWidget):
             self._pedido.wait()  # limitado pelo timeout do cliente HTTP
         if self._sondagem is not None:
             self._sondagem.wait()  # limitado pelo timeout do teste
+        # Depois do pedido: uma gravação iniciada por ele agora já está de pé e também é guardada.
+        if self.gravador.parar() is not None:
+            log.info("janela fechada durante a gravação; áudio guardado")
         self.relogio_de_espera.stop()
         self.relogio_de_metricas.stop()
         if self.monitor is not None:

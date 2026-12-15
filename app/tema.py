@@ -110,6 +110,7 @@ QPushButton {{ background: {painel}; color: {ACCENT}; border: 1px solid {borda};
     font-weight: 600; letter-spacing: 1px; }}
 QPushButton:hover {{ background: rgba(12, 36, 56, 0.82); border-color: {ACCENT}; }}
 QPushButton:checked {{ color: {BG_BASE}; background: {ACCENT}; border-color: {ACCENT_FORTE}; }}
+QPushButton#gravando {{ color: {DANGER}; border-color: {DANGER}; }}
 QPushButton:focus {{ border: 2px solid {ACCENT_FORTE}; }}
 QPushButton:disabled {{ color: {ACCENT_FRACO}; border-color: rgba(40, 200, 255, 0.15); }}
 """

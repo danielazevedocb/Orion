@@ -32,6 +32,14 @@ MODOS = {
 
 
 @dataclass(frozen=True)
+class Opcao:
+    """Caixa extra do cartão de confirmação, escolhida junto com o clique."""
+
+    texto: str
+    padrao: bool
+
+
+@dataclass(frozen=True)
 class Pergunta:
     """O que o cartão de confirmação mostra."""
 
@@ -40,6 +48,7 @@ class Pergunta:
     nivel: Nivel
     modo: Modo
     pode_lembrar: bool
+    opcao: Opcao | None = None
 
 
 def precisa_confirmar(modo: Modo, nivel: Nivel, lembrada: bool) -> bool:

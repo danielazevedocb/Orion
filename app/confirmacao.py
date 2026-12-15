@@ -51,6 +51,10 @@ class Confirmacao(QDialog):
         self.caixa_lembrar = QCheckBox("Não perguntar de novo para esta ação até fechar o Orion")
         self.caixa_lembrar.setVisible(pergunta.pode_lembrar)
 
+        self.caixa_opcao = QCheckBox(pergunta.opcao.texto if pergunta.opcao else "")
+        self.caixa_opcao.setChecked(bool(pergunta.opcao and pergunta.opcao.padrao))
+        self.caixa_opcao.setVisible(pergunta.opcao is not None)
+
         self.confirmar = QPushButton("CONFIRMAR")
         self.confirmar.setAutoDefault(False)
         self.confirmar.setStyleSheet(f"color: {tema.OK};")
@@ -76,8 +80,13 @@ class Confirmacao(QDialog):
         layout.addWidget(self.detalhe)
         layout.addWidget(self.segredos)
         layout.addWidget(self.caixa_lembrar)
+        layout.addWidget(self.caixa_opcao)
         layout.addLayout(botoes)
         self.cancelar.setFocus()
+
+    @property
+    def opcao_marcada(self) -> bool:
+        return self.caixa_opcao.isChecked()
 
     @property
     def lembrar(self) -> bool:

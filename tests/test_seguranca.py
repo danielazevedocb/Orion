@@ -302,6 +302,7 @@ def test_janela_lembra_a_confirmacao_na_sessao(monkeypatch, pasta_orion):
 
     class Dialogo:
         lembrar = True
+        opcao_marcada = False
 
         def __init__(self, pergunta, ocultados, parent):
             pedidos.append(pergunta)

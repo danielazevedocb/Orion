@@ -196,6 +196,7 @@ class Cabeca(QWidget):
         self._transicao = TransicaoDeCor(tema.ACCENT)
         self.reduzir(False)
         self.estado = "ocioso"
+        self.gravando = False  # sobreposição: o chat segue usável durante a gravação
         self._ferramenta = ""
         self._ferramenta_ate = 0.0
         self._erro_ate = 0.0
@@ -223,6 +224,10 @@ class Cabeca(QWidget):
         self.estado = estado
         if estado == "erro":
             self._erro_ate = self.agora() + 0.8
+        self.update()
+
+    def definir_gravando(self, gravando: bool) -> None:
+        self.gravando = gravando
         self.update()
 
     def mostrar_ferramenta(self, nome: str) -> None:
@@ -300,6 +305,9 @@ class Cabeca(QWidget):
         else:
             pintor.setPen(QPen(_cor(tema.ACCENT, 90), 1.0))
             pintor.drawRoundedRect(QRectF(0.5, 0.5, largura - 1, altura - 1), 10, 10)
+
+        if self.gravando:
+            self._desenhar_gravacao(pintor, centro, raio, t * movimento)
 
         fonte = QFont(tema.FONTE_TITULO)
         fonte.setPixelSize(13)
@@ -412,6 +420,13 @@ class Cabeca(QWidget):
         pintor.setPen(QPen(_cor(tema.WARN, int(90 + 165 * pulso)), 2.0))
         pintor.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 10, 10)
         pintor.drawEllipse(centro, raio * 1.12, raio * 1.42)
+
+    def _desenhar_gravacao(self, pintor, centro, raio, t) -> None:
+        """Contorno vermelho na cabeça, por cima de qualquer estado; fixo com movimento reduzido."""
+        pulso = 0.5 + 0.5 * math.cos(2 * math.pi * t / 1.6)
+        pintor.setBrush(Qt.BrushStyle.NoBrush)
+        pintor.setPen(QPen(_cor(tema.DANGER, int(110 + 145 * pulso)), 2.0))
+        pintor.drawEllipse(centro, raio * 1.18, raio * 1.48)
 
     def _desenhar_fundo(self, pintor: QPainter, centro: QPointF) -> None:
         """Gradiente e linhas fixas, refeitos só quando o palco muda de tamanho ou de escala."""

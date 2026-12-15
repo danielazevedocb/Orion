@@ -2,6 +2,7 @@
 
 import json
 import logging
+import shutil
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from app.config import NOMES_DE_PERFIL, Config, erro_na_url, host
 from app.filtro import ocultar
 from app.permissoes import MODOS
 from app.tools import abrir_app, arquivos
+from app.voice import captura
 
 log = logging.getLogger(__name__)
 
@@ -147,6 +149,14 @@ def apagar_tudo(config: Config) -> list[str]:
         except OSError:
             log.warning("falha ao apagar: %s", nome, exc_info=True)
             falhas.append(nome)
+
+    try:  # o áudio das reuniões é dado de terceiros: não fica para trás
+        shutil.rmtree(captura.pasta(), ignore_errors=False)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        log.warning("falha ao apagar: áudio das reuniões", exc_info=True)
+        falhas.append("áudio das reuniões")
 
     # Só pastas que ficaram vazias; o que o usuário guardou nelas permanece.
     for pasta in (registros.pasta(), registros.pasta().parent, pasta_dos_ajustes):
