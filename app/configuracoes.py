@@ -51,7 +51,7 @@ from app.config import (
 from app.llm import testar_conexao, traduzir_erro
 from app.permissoes import MODOS, Modo
 from app.tools import ErroDeFerramenta, abrir_app, arquivos, outlook
-from app.voice import reuniao, stt
+from app.voice import reuniao, stt, tts
 
 log = logging.getLogger(__name__)
 
@@ -373,13 +373,14 @@ class BuscaDeContas(QThread):
 class BaixaDoModelo(QThread):
     terminou = Signal(str)  # mensagem de erro; vazia quando deu certo
 
-    def __init__(self, parent=None, voz: bool = False) -> None:
+    def __init__(self, parent=None, qual: str = "reuniao") -> None:
         super().__init__(parent)
-        self.voz = voz  # o modelo menor da voz ao vivo, em vez do das reuniões
+        self.qual = qual  # "reuniao", "voz" (ouvir, modelo menor) ou "fala" (ler as respostas)
 
     def run(self) -> None:
+        baixar = {"reuniao": stt.baixar_modelo, "voz": stt.baixar_voz, "fala": tts.baixar_voz}
         try:
-            (stt.baixar_voz if self.voz else stt.baixar_modelo)()
+            baixar[self.qual]()
         except stt.ErroDeVoz as erro:
             self.terminou.emit(str(erro))
         else:
@@ -451,7 +452,29 @@ class AbaSeguranca(QWidget):
         self.estado_do_modelo.setText(f"Modelo de voz: {texto}. Fica em {stt.pasta_dos_modelos()}.")
 
     def baixando(self) -> bool:
-        return any(b is not None and b.isRunning() for b in (self.baixa, self.baixa_voz))
+        baixas = (self.baixa, self.baixa_voz, self.baixa_fala)
+        return any(b is not None and b.isRunning() for b in baixas)
+
+    def _mostrar_fala(self) -> None:
+        baixada = tts.voz_baixada()
+        self.botao_fala.setVisible(not baixada)
+        texto = "baixada e pronta" if baixada else "ainda não baixada; sem ela o Orion só escreve"
+        self.estado_da_fala.setText(f"Voz para ler as respostas: {texto}.")
+
+    def _baixar_fala(self) -> None:
+        self.botao_fala.setEnabled(False)
+        self.estado_da_fala.setText("Baixando a voz para ler as respostas…")
+        self.baixa_fala = BaixaDoModelo(self, qual="fala")
+        self.baixa_fala.terminou.connect(self._ao_baixar_fala)
+        self.baixa_fala.start()
+
+    @Slot(str)
+    def _ao_baixar_fala(self, erro: str) -> None:
+        self.botao_fala.setEnabled(True)
+        if erro:
+            self.estado_da_fala.setText(f"✖ {erro}")
+        else:
+            self._mostrar_fala()
 
     def _mostrar_voz(self) -> None:
         baixado = stt.voz_baixada()
@@ -464,7 +487,7 @@ class AbaSeguranca(QWidget):
     def _baixar_voz(self) -> None:
         self.botao_voz.setEnabled(False)
         self.estado_da_voz.setText("Baixando o modelo da voz ao vivo… isto leva alguns minutos.")
-        self.baixa_voz = BaixaDoModelo(self, voz=True)
+        self.baixa_voz = BaixaDoModelo(self, qual="voz")
         self.baixa_voz.terminou.connect(self._ao_baixar_voz)
         self.baixa_voz.start()
 
@@ -556,8 +579,9 @@ class AbaSeguranca(QWidget):
         formulario_v.addRow(
             _apoio(
                 "Apertar para falar: o texto cai na barra de chat, para você corrigir antes de "
-                "enviar. O áudio é transcrito neste computador e não é guardado. O modelo fica "
-                "carregado enquanto a voz estiver ligada."
+                "enviar. O áudio é transcrito neste computador e não é guardado. Com a voz ligada, "
+                "o Orion também lê as respostas em voz alta, frase por frase; Esc corta a fala. "
+                "Os modelos ficam carregados enquanto a voz estiver ligada."
             )
         )
         self.baixa_voz: BaixaDoModelo | None = None
@@ -568,6 +592,14 @@ class AbaSeguranca(QWidget):
         formulario_v.addRow(self.botao_voz)
         formulario_v.addRow(self.estado_da_voz)
         self._mostrar_voz()
+        self.baixa_fala: BaixaDoModelo | None = None
+        self.botao_fala = QPushButton(f"BAIXAR A VOZ PARA LER AS RESPOSTAS ({tts.TAMANHO_DA_VOZ})")
+        self.botao_fala.setAutoDefault(False)
+        self.botao_fala.clicked.connect(self._baixar_fala)
+        self.estado_da_fala = _apoio("")
+        formulario_v.addRow(self.botao_fala)
+        formulario_v.addRow(self.estado_da_fala)
+        self._mostrar_fala()
 
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)

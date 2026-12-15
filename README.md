@@ -17,7 +17,7 @@ No PowerShell, na pasta do projeto:
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 pywin32==312 pyaudiowpatch==0.2.12.9 faster-whisper==1.2.1 av==16.1.0 numpy==2.5.5 nvidia-cublas-cu12==12.9.2.10 nvidia-cudnn-cu12==9.29.0.40 pywin32-ctypes==0.2.3 psutil==7.2.2 nvidia-ml-py==13.620.70 ddgs==9.16.1
+.venv\Scripts\python -m pip install PySide6==6.12.1 openai==3.68.0 python-dotenv==1.2.4 keyring==25.7.0 pywin32==312 pyaudiowpatch==0.2.12.9 faster-whisper==1.2.1 piper-tts==1.9.1 av==16.1.0 numpy==2.5.5 nvidia-cublas-cu12==12.9.2.10 nvidia-cudnn-cu12==9.29.0.40 pywin32-ctypes==0.2.3 psutil==7.2.2 nvidia-ml-py==13.620.70 ddgs==9.16.1
 ```
 
 Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python dele diretamente.

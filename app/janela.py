@@ -82,7 +82,7 @@ from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
 from app.tools import arquivos
-from app.voice import captura, reuniao, stt
+from app.voice import captura, reuniao, stt, tts
 from app.voice.ditado import Ditado
 
 log = logging.getLogger(__name__)
@@ -239,6 +239,8 @@ class Janela(QWidget):
         self._transcrevendo = False
         self._gravando = False
         self.ditado = Ditado()  # voz ao vivo: só o usuário abre o microfone
+        self.falante = tts.Falante()  # lê as respostas quando a voz está ligada
+        self._falou_em_fluxo = False  # a resposta atual já foi falada aos pedaços
 
         self._entrou = False  # a entrada dos painéis roda uma vez
         self.cabeca = Cabeca()
@@ -673,6 +675,8 @@ class Janela(QWidget):
         if not texto or self._pedido is not None:
             return
         self.entrada.clear()
+        self.falante.parar()
+        self._falou_em_fluxo = False
         self.historico.adicionar("user", texto)
         self._mostrar_exemplo()
 
@@ -813,6 +817,9 @@ class Janela(QWidget):
 
         Um comando direto não é cancelável: a ação já está em andamento.
         """
+        if self.falante.estado().fase == "falando":
+            self.falante.parar()
+            return
         if self.ditado.estado().fase in ("ouvindo", "transcrevendo"):
             self.ditado.cancelar()
             return
@@ -834,7 +841,7 @@ class Janela(QWidget):
             )
         self._tirar_do_contexto()
         feito = " O que já foi executado continua feito." if self._executou else ""
-        self._concluir(f"Pedido cancelado.{feito}", "ocioso", False)
+        self._concluir(f"Pedido cancelado.{feito}", "ocioso", False, falar=False)
 
     def _tirar_do_contexto(self) -> None:
         """A última mensagem do usuário não volta a ir ao modelo."""
@@ -944,10 +951,14 @@ class Janela(QWidget):
             return
         self._parcial += pedaco
         self.historico.mostrar_parcial(self._parcial, self._perfil_da_resposta)
+        self._falou_em_fluxo = True
+        self.falante.alimentar(pedaco)
 
     @Slot(str, object)
     def _ao_usar_ferramenta(self, nome: str, argumentos: object) -> None:
         self._parcial = ""  # o texto anterior à ferramenta não faz parte da resposta
+        self.falante.terminar()  # mas o que já foi escrito se fala por inteiro
+        self._falou_em_fluxo = False
         self._ferramenta = nome
         self.cabeca.mostrar_ferramenta(nome)
         self.estado_agente.setText(f"Executando {nome}")
@@ -1021,12 +1032,18 @@ class Janela(QWidget):
             self.ditado.terminar()
         elif fase == "pronta":
             self.ditado.desligar()
+            self.falante.desligar()
         elif fase == "desligada":
             if motivo := self._voz_ocupada():
                 self.notificacoes.adicionar("aviso", motivo)
                 return
             try:
                 self.ditado.ligar()
+            except stt.ErroDeVoz as erro:
+                self.notificacoes.adicionar("aviso", str(erro), "ajustes")
+                return
+            try:
+                self.falante.ligar()  # sem a voz baixada, só se ouve: as respostas ficam no texto
             except stt.ErroDeVoz as erro:
                 self.notificacoes.adicionar("aviso", str(erro), "ajustes")
         self._atualizar_voz()
@@ -1040,6 +1057,7 @@ class Janela(QWidget):
             if motivo := self._voz_ocupada():
                 self.notificacoes.adicionar("aviso", motivo)
                 return
+            self.falante.parar()  # o microfone não pode captar a própria voz do Orion
             try:
                 self.ditado.ouvir()
             except stt.ErroDeVoz as erro:
@@ -1051,8 +1069,14 @@ class Janela(QWidget):
 
     def _atualizar_voz(self) -> None:
         estado = self.ditado.estado()
-        if estado.fase in ("ouvindo", "transcrevendo") and self._voz_ocupada():
-            self.ditado.cancelar()  # uma gravação começou: o microfone é dela
+        if self._voz_ocupada():
+            if estado.fase in ("ouvindo", "transcrevendo"):
+                self.ditado.cancelar()  # uma gravação começou: o microfone é dela
+            self.falante.parar()  # e a fala sairia gravada na reunião
+        fala = self.falante.estado()
+        if fala.mensagem:
+            self.notificacoes.adicionar("aviso", f"Fala: {fala.mensagem}")
+            self.falante.reconhecer()
         botao = self.botao_microfone
         botao.setText(ROTULOS_DA_VOZ[estado.fase])
         botao.setToolTip(DICAS_DA_VOZ[estado.fase])
@@ -1218,8 +1242,24 @@ class Janela(QWidget):
             self._tirar_do_contexto()
         self._concluir(mensagem, "erro", False)
 
-    def _concluir(self, resposta: str, estado: str, enviar: bool = True, perfil: str = "") -> None:
+    def _concluir(
+        self,
+        resposta: str,
+        estado: str,
+        enviar: bool = True,
+        perfil: str = "",
+        falar: bool = True,
+    ) -> None:
         self.historico.adicionar("assistant", resposta, enviar, perfil)
+        # Só a resposta que deu certo é lida; erro e cancelamento ficam no texto e nas notificações.
+        if falar and estado == "ocioso":
+            if self._falou_em_fluxo:
+                self.falante.terminar()
+            else:
+                self.falante.falar(resposta)
+        else:
+            self.falante.parar()
+        self._falou_em_fluxo = False
         self._definir_estado(estado)
 
     def _liberar(self) -> None:
@@ -1301,6 +1341,7 @@ class Janela(QWidget):
         self.processador.fechar()  # o que falta transcrever fica para "transcrever reunião"
         self.relogio_da_voz.stop()
         self.ditado.desligar()  # solta o microfone e o modelo
+        self.falante.desligar()  # e a saída de som
         # Depois do pedido: uma gravação iniciada por ele agora já está de pé e também é guardada.
         if self.gravador.parar() is not None:
             log.info("janela fechada durante a gravação; áudio guardado")

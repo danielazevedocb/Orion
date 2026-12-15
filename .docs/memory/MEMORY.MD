@@ -23,7 +23,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-v2, fase 6 (e-mails): leitura, rascunhos e envio implementados em 2026-12-15; falta o teste manual de um envio real. Fase 7 (reuniões): 7a (captura) e 7b (transcrição) implementadas em 2026-12-15; 7c (resumo) implementada em 2026-12-15 (`resumir_reuniao`); falta medir com o LLM real. Fase 8 (voz): 8a (apertar para falar, VAD e STT com o `small`) implementada em 2026-12-15; falta o teste com o microfone real, depois palavra de ativação, TTS e barge-in. Na CPU a transcrição é lenta (3× o tempo real); na GPU, 21×. Confidencial por padrão e modelos em `C:`.
+v2, fase 6 (e-mails): leitura, rascunhos e envio implementados em 2026-12-15; falta o teste manual de um envio real. Fase 7 (reuniões): 7a (captura) e 7b (transcrição) implementadas em 2026-12-15; 7c (resumo) implementada em 2026-12-15 (`resumir_reuniao`); falta medir com o LLM real. Fase 8 (voz): 8a (apertar para falar, VAD e STT com o `small`) implementada em 2026-12-15; 8b (TTS Piper, voz `pt_BR-faber-medium`, fala por frase) implementada em 2026-12-15; falta a palavra de ativação, o barge-in por voz e a cabeça. O Piper é GPL-3.0: decidir antes do `.exe` da v3. Na CPU a transcrição é lenta (3× o tempo real); na GPU, 21×. Confidencial por padrão e modelos em `C:`.
 
 ## Pendências
 
