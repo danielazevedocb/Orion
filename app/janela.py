@@ -79,6 +79,7 @@ from app.paineis import (
     animar_entrada,
     brilho,
 )
+from app.painel_calendario import PainelCalendario
 from app.painel_cerebro import PainelCerebro
 from app.permissoes import Pergunta
 from app.segredos import obter_chave
@@ -468,6 +469,9 @@ class Janela(QWidget):
         direita.addWidget(self.abas)
         self.linha_do_tempo = LinhaDoTempo(animar)
         direita.addWidget(self.linha_do_tempo, stretch=3)
+        self.painel_calendario = PainelCalendario()
+        self.painel_calendario.conectar.connect(self.abrir_ajustes)
+        direita.addWidget(self.painel_calendario)
         self.notificacoes = Notificacoes()
         direita.addWidget(self.notificacoes, stretch=2)
         self.notificacoes.adicionada.connect(self._contar_aviso)
@@ -495,6 +499,7 @@ class Janela(QWidget):
         passos = self.aba_passos.isChecked()
         self.abas.setVisible(estreita)
         self.linha_do_tempo.setVisible(not estreita or passos)
+        self.painel_calendario.setVisible(not estreita)  # nas abas, só passos e avisos
         self.notificacoes.setVisible(not estreita or not passos)
         if not estreita or not passos:
             self._avisos_nao_vistos = 0
@@ -924,6 +929,7 @@ class Janela(QWidget):
             self.contexto.modo = self.config.modo_confirmacao
             self.aplicar_animacoes()
             self.painel_gpu.setVisible(not self.config.ocultar_gpu)
+            self.painel_calendario.atualizar()  # as contas liberadas podem ter mudado
             self._ao_mudar_rede()
             self.entrada.setFocus()
 
@@ -1432,6 +1438,7 @@ class Janela(QWidget):
             self._pedido.wait()  # limitado pelo timeout do cliente HTTP
         if self._sondagem is not None:
             self._sondagem.wait()  # limitado pelo timeout do teste
+        self.painel_calendario.fechar()
         if self._desk is not None:
             self._desk.wait()  # a leitura do Outlook termina sozinha
         # Primeiro o processador: parar a gravação abaixo não pode disparar uma transcrição.

@@ -42,6 +42,7 @@ def main() -> int:
     if saudar:
         janela.saudar()
     janela.abrir_desk_do_dia()
+    janela.painel_calendario.iniciar()
     return app.exec()
 
 
