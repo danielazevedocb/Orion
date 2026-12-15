@@ -1,10 +1,12 @@
 """Palavra de ativação "Orion", achada no texto que o Whisper escreveu de uma fala."""
 
+import difflib
 import re
 import unicodedata
 
 PALAVRA = "orion"
 ANTES = {"ei", "ok", "oi", "hey", "ola", "e", "o"}  # "Ei, Orion", "OK Orion", "Ó Orion"
+SEMELHANCA_DE_ECO = 0.75
 PARECIDAS = {"onion"}  # a uma letra de distância, mas é outra palavra
 VARIANTES = {"oriao"}  # o que o Whisper escreve para o nome dito em português, sem a dica
 _PONTUACAO = " \t\n,.:;!?…-–—"
@@ -51,3 +53,20 @@ def procurar(texto: str) -> tuple[bool, str]:
             continue
         return True, texto[fim:].lstrip(_PONTUACAO)
     return False, ""
+
+
+def _palavras(texto: str) -> str:
+    return " ".join(re.findall(r"\w+", _normal(texto)))
+
+
+def eh_eco(texto: str, ditas: tuple[str, ...]) -> bool:
+    """O texto é o próprio Orion ouvido de volta: palavras de uma frase dele, ou quase iguais."""
+    ouvido = _palavras(texto)
+    if not ouvido:
+        return False
+    for frase in ditas:
+        dita = _palavras(frase)
+        semelhanca = difflib.SequenceMatcher(None, ouvido, dita).ratio()
+        if f" {ouvido} " in f" {dita} " or semelhanca >= SEMELHANCA_DE_ECO:
+            return True
+    return False

@@ -244,6 +244,7 @@ class Janela(QWidget):
         self.falante = tts.Falante()  # lê as respostas quando a voz está ligada
         self._falou_em_fluxo = False  # a resposta atual já foi falada aos pedaços
         self._vigia_falhou = False  # a escuta por "Orion" caiu: só volta ao religar a voz
+        self._cortada_por_voz = False  # "Orion" cortou a fala (vem de outra thread)
 
         self._entrou = False  # a entrada dos painéis roda uma vez
         self.cabeca = Cabeca()
@@ -678,7 +679,7 @@ class Janela(QWidget):
         if not texto or self._pedido is not None:
             return
         self.entrada.clear()
-        self.falante.parar()
+        self._cortar_fala()
         self._falou_em_fluxo = False
         self.historico.adicionar("user", texto)
         self._mostrar_exemplo()
@@ -820,8 +821,7 @@ class Janela(QWidget):
 
         Um comando direto não é cancelável: a ação já está em andamento.
         """
-        if self.falante.estado().fase == "falando":
-            self.falante.parar()
+        if self._cortar_fala():
             return
         if self.ditado.estado().fase in ("ouvindo", "transcrevendo"):
             self.ditado.cancelar()
@@ -1063,7 +1063,7 @@ class Janela(QWidget):
             if motivo := self._voz_ocupada():
                 self.notificacoes.adicionar("aviso", motivo)
                 return
-            self.falante.parar()  # o microfone não pode captar a própria voz do Orion
+            self._cortar_fala()  # o microfone não pode captar a própria voz do Orion
             try:
                 self.ditado.ouvir()
             except stt.ErroDeVoz as erro:
@@ -1072,6 +1072,20 @@ class Janela(QWidget):
             self.alternar_voz()  # liga; a próxima F9 fala
             return
         self._atualizar_voz()
+
+    def _cortar_fala(self) -> bool:
+        """Corta a fala que está saindo, com o anel na cabeça. Devolve se havia o que cortar."""
+        if self.falante.estado().fase != "falando":
+            return False
+        self.falante.parar()
+        self.cabeca.cortar_fala()
+        return True
+
+    def _interromper_pela_voz(self) -> None:
+        """ "Orion" por cima da fala: vem da thread da escuta, então só corta o som; o anel da
+        cabeça fica para o relógio da janela."""
+        self.falante.parar()
+        self._cortada_por_voz = True
 
     def _vigiar_se_for_o_caso(self, estado) -> None:
         """Liga e desliga a escuta por "Orion" conforme AJUSTES e o que ocupa o microfone."""
@@ -1082,7 +1096,11 @@ class Janela(QWidget):
             self.ditado.parar_vigia()
         elif estado.fase == "pronta" and quer and not self._vigia_falhou:
             try:
-                self.ditado.vigiar(lambda: self.falante.estado().fase == "falando")
+                self.ditado.vigiar(
+                    falando=lambda: self.falante.estado().fase == "falando",
+                    ecos=self.falante.ecos,
+                    ao_interromper=self._interromper_pela_voz,
+                )
             except stt.ErroDeVoz as erro:
                 self._vigia_falhou = True
                 self.notificacoes.adicionar("aviso", f"Voz: {erro}")
@@ -1098,6 +1116,15 @@ class Janela(QWidget):
             self.notificacoes.adicionar("aviso", f"Fala: {fala.mensagem}")
             self.falante.reconhecer()
         self._vigiar_se_for_o_caso(estado)
+        if self._cortada_por_voz:
+            self._cortada_por_voz = False
+            self.cabeca.cortar_fala()
+        if self.falante.estado().fase == "falando":
+            self.cabeca.definir_voz("falando", self.falante.nivel())
+        elif estado.fase == "ouvindo" or estado.acordado:
+            self.cabeca.definir_voz("ouvindo")
+        else:
+            self.cabeca.definir_voz("")
         rotulo = "ouvindo" if estado.acordado else estado.fase
         botao = self.botao_microfone
         botao.setText(ROTULOS_DA_VOZ[rotulo])

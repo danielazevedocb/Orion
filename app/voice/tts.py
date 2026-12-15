@@ -9,10 +9,14 @@ import logging
 import queue
 import re
 import threading
+import time
+from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+
+import numpy as np
 
 from app.voice import saida as som
 from app.voice import stt
@@ -25,6 +29,8 @@ TAMANHO_DA_VOZ = "63 MB"
 FRASE_MAXIMA = 300  # caracteres; acima disso corta na vírgula
 FRASE_MINIMA = 12  # um pedaço mais curto cola na frase seguinte
 FATIA_S = 0.1  # o som vai à placa em fatias: parar corta em até este tempo
+GANHO_DO_NIVEL = 3.0  # a voz normal tem RMS por volta de 0,1 a 0,2 da escala cheia
+ECO_S = 60.0  # por quanto tempo uma frase falada ainda pode voltar pelo microfone
 _URL = re.compile(r"https?://\S+")
 _BLOCO_DE_CODIGO = re.compile(r"```.*?```", re.DOTALL)
 _FIM_DE_FRASE = re.compile(r"(?<=[.!?…])\s+|\n+")
@@ -190,6 +196,8 @@ class Falante:
         self._audio: queue.Queue = queue.Queue(maxsize=3)  # (geração, taxa, pcm) ou _FIM
         self._geracao = 0  # parar() a muda: o que é de uma geração antiga é descartado
         self._pendentes = 0  # frases na fila ou tocando
+        self._nivel = 0.0  # força da fatia que está tocando, de 0 a 1
+        self._ditas: deque[tuple[float, str]] = deque(maxlen=12)  # (quando, frase)
         self._threads: list[threading.Thread] = []
 
     # --- consulta ---
@@ -200,6 +208,16 @@ class Falante:
 
     def reconhecer(self) -> None:
         self._mudar(mensagem="")
+
+    def nivel(self) -> float:
+        """Força do som que sai agora, de 0 a 1: a cabeça acompanha a voz."""
+        return self._nivel if self.estado().fase == "falando" else 0.0
+
+    def ecos(self) -> tuple[str, ...]:
+        """Frases faladas há pouco: o microfone pode ouvi-las de volta, e quem escuta as ignora."""
+        limite = time.monotonic() - ECO_S
+        with self._trava:
+            return tuple(frase for quando, frase in self._ditas if quando >= limite)
 
     def _mudar(self, **campos) -> None:
         with self._trava:
@@ -274,6 +292,7 @@ class Falante:
         with self._trava:
             self._geracao += 1
             self._pendentes = 0
+            self._nivel = 0.0
             if self._estado.fase == "falando":
                 self._estado = Estado(fase="pronta", mensagem=self._estado.mensagem)
         self._fatiador = Fatiador()
@@ -291,6 +310,8 @@ class Falante:
             if self._estado.fase not in ("pronta", "falando"):
                 return
             geracao = self._geracao
+            agora = time.monotonic()
+            self._ditas.extend((agora, frase) for frase in lista)
             self._pendentes += len(lista)
             self._estado = Estado(fase="falando", mensagem=self._estado.mensagem)
         for frase in lista:
@@ -351,7 +372,12 @@ class Falante:
                             fluxo.fechar()
                             fluxo, taxa_aberta = None, 0
                             break
-                        fluxo.escrever(pcm[inicio : inicio + fatia])
+                        pedaco = pcm[inicio : inicio + fatia]
+                        amostras = np.frombuffer(pedaco, dtype=np.int16).astype(np.float32)
+                        if amostras.size:
+                            rms = float(np.sqrt(np.mean(amostras**2))) / 32768.0
+                            self._nivel = min(1.0, rms * GANHO_DO_NIVEL)
+                        fluxo.escrever(pedaco)
                 except Exception as erro:
                     log.warning("falha ao tocar a fala", exc_info=True)
                     texto = str(erro) if isinstance(erro, ErroDeVoz) else "Falha ao tocar a fala."

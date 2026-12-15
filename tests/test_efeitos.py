@@ -107,3 +107,82 @@ def test_sem_piscar_com_animacoes_reduzidas():
     cabeca.reduzir(True)
 
     assert _quadro(cabeca, DURACAO_DO_PISCAR / 2) == _quadro(cabeca, 2 - DURACAO_DO_PISCAR / 2)
+
+
+# --- voz: ouvindo, falando, cortada ---
+
+
+def test_ouvindo_desenha_ondas_e_elas_se_afastam():
+    cabeca = _cabeca()
+    quieta = _quadro(cabeca, 10.0)
+
+    cabeca.definir_voz("ouvindo")
+
+    assert _quadro(cabeca, 10.0) != quieta
+    assert _quadro(cabeca, 10.0) != _quadro(cabeca, 10.5)  # as ondas andam
+
+
+def test_ouvindo_com_animacoes_reduzidas_fica_parado_mas_visivel():
+    cabeca = _cabeca()
+    cabeca.reduzir(True)
+    quieta = _quadro(cabeca, 10.0)
+
+    cabeca.definir_voz("ouvindo")
+
+    assert _quadro(cabeca, 10.0) != quieta
+    assert _quadro(cabeca, 10.0) == _quadro(cabeca, 10.7)
+
+
+def test_falando_acompanha_a_forca_da_voz():
+    cabeca = _cabeca()
+    cabeca.definir_voz("falando", 0.0)
+    for _ in range(30):  # o brilho anda aos poucos até o alvo
+        baixo = _quadro(cabeca, 10.0)
+    cabeca.definir_voz("falando", 1.0)
+    for _ in range(30):
+        alto = _quadro(cabeca, 10.0)
+
+    assert alto != baixo
+
+
+def test_falando_com_animacoes_reduzidas_nao_pisca_no_ritmo_da_voz():
+    cabeca = _cabeca()
+    cabeca.reduzir(True)
+    cabeca.definir_voz("falando", 0.1)
+    fraca = _quadro(cabeca, 10.0)
+    cabeca.definir_voz("falando", 0.9)
+
+    assert _quadro(cabeca, 10.0) == fraca
+
+
+def test_voz_desligada_volta_ao_desenho_normal():
+    cabeca = _cabeca()
+    normal = _quadro(cabeca, 10.0)
+    cabeca.definir_voz("ouvindo")
+    cabeca.definir_voz("")
+
+    assert _quadro(cabeca, 10.0) == normal
+
+
+def test_fala_cortada_mostra_um_anel_que_some():
+    cabeca = _cabeca()
+    t = 10.0
+    normal = _quadro(cabeca, t)
+    cabeca.agora = lambda: t - 0.1
+    cabeca.cortar_fala()
+
+    assert _quadro(cabeca, t) != normal
+    cabeca.agora = lambda: t - modulo.DURACAO_DO_CORTE
+    cabeca.cortar_fala()
+    assert _quadro(cabeca, t) == normal
+
+
+def test_fala_cortada_nao_anima_com_movimento_reduzido():
+    cabeca = _cabeca()
+    cabeca.reduzir(True)
+    antes = _quadro(cabeca, 0.2)
+    cabeca.agora = lambda: 0.0
+
+    cabeca.cortar_fala()
+
+    assert _quadro(cabeca, 0.2) == antes

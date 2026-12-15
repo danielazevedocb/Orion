@@ -206,18 +206,79 @@ def test_o_pedido_expira_se_ninguem_fala(monkeypatch):
     d.desligar()
 
 
-def test_enquanto_o_orion_fala_o_microfone_e_ignorado():
-    falando = [True]
-    d, mic, modelo = vigia(["Orion, abre o paint"], pausado=lambda: falando[0])
+def test_o_proprio_orion_ouvido_de_volta_e_descartado():
+    interrompeu = []
+    d, mic, _ = vigia(["Orion, abre o paint"])
+    d.parar_vigia()
+    d.vigiar(
+        falando=lambda: True,
+        ecos=lambda: ("Orion, abre o paint agora mesmo.",),
+        ao_interromper=lambda: interrompeu.append(1),
+    )
 
     falar(mic)
     time.sleep(0.3)
-    assert d.estado().resultado == "" and len(modelo.audios) == 1  # só o aquecimento
 
-    falando[0] = False
-    falar(mic)
-    assert esperar(lambda: d.estado().resultado == "texto")
+    assert d.estado().resultado == "" and interrompeu == []
     d.desligar()
+
+
+def test_orion_por_cima_da_fala_dele_interrompe_e_entrega_o_pedido():
+    interrompeu = []
+    d, mic, _ = vigia(["Orion, para e abre o paint"])
+    d.parar_vigia()
+    d.vigiar(
+        falando=lambda: True,
+        ecos=lambda: ("Abri o bloco de notas para você.",),
+        ao_interromper=lambda: interrompeu.append(1),
+    )
+
+    falar(mic)
+
+    assert esperar(lambda: d.estado().resultado == "texto")
+    assert interrompeu == [1] and d.estado().texto == "para e abre o paint"
+    d.desligar()
+
+
+def test_sem_o_orion_falando_a_palavra_nao_chama_o_corte():
+    interrompeu = []
+    d, mic, _ = vigia(["Orion, abre o paint"])
+    d.parar_vigia()
+    d.vigiar(falando=lambda: False, ao_interromper=lambda: interrompeu.append(1))
+
+    falar(mic)
+
+    assert esperar(lambda: d.estado().resultado == "texto") and interrompeu == []
+    d.desligar()
+
+
+def test_fala_comum_durante_a_fala_dele_nao_corta():
+    interrompeu = []
+    d, mic, modelo = vigia(["que dia bonito hoje"])
+    d.parar_vigia()
+    d.vigiar(falando=lambda: True, ao_interromper=lambda: interrompeu.append(1))
+
+    falar(mic)
+
+    assert esperar(lambda: len(modelo.audios) >= 2)
+    time.sleep(0.1)
+    assert interrompeu == [] and d.estado().resultado == ""
+    d.desligar()
+
+
+@pytest.mark.parametrize(
+    ("texto", "ditas", "eco"),
+    [
+        ("abri o bloco de notas", ("Abri o bloco de notas para você.",), True),
+        ("Abri o bloco de nota para vocês", ("Abri o bloco de notas para você.",), True),
+        ("Orion", ("Eu sou o Orion, seu assistente.",), True),
+        ("sim", ("Tudo bem, simples assim.",), False),  # "sim" não é palavra da frase
+        ("Orion, para", ("Abri o bloco de notas para você.",), False),
+        ("Orion", (), False),
+    ],
+)
+def test_reconhece_eco_por_palavras(texto, ditas, eco):
+    assert ativacao.eh_eco(texto, ditas) is eco
 
 
 def test_parar_a_vigia_solta_o_microfone_e_volta_a_pronta():
@@ -461,6 +522,8 @@ def test_desligar_a_voz_fecha_a_vigia(janela):
 
 
 def test_a_vigia_transcreve_com_a_dica_do_nome():
+    from app.voice import ditado
+
     d, mic, modelo = vigia(["Orion, abre o paint"])
     dicas = []
     original = modelo.transcribe
@@ -471,5 +534,5 @@ def test_a_vigia_transcreve_com_a_dica_do_nome():
     falar(mic)
 
     assert esperar(lambda: d.estado().resultado == "texto")
-    assert dicas == ["Orion."]
+    assert dicas == [ditado.DICA_DA_VIGIA] and dicas[0].startswith("Orion")
     d.desligar()

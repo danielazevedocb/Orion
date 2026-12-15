@@ -25,7 +25,9 @@ SILENCIO_DE_FIM_S = 0.9  # pausa depois da fala que encerra a frase
 FALA_MAXIMA_S = 30.0
 SEM_FALA_S = 6.0  # ninguém falou: a escuta desiste
 SEM_AUDIO_S = 3.0  # o microfone não entregou nada: relógio de parede
-DICA_DA_VIGIA = "Orion."
+# Com um "Orion." só, a voz sintética em português virava "Odeon" e "Ódio"; frases de comando que
+# começam pelo nome seguraram os três casos testados.
+DICA_DA_VIGIA = "Orion, abre o bloco de notas. Orion, para de falar. Orion, que horas são?"
 COMANDO_S = 6.0  # depois de só "Orion", quanto tempo se espera o pedido
 
 
@@ -167,11 +169,18 @@ class Ditado:
 
     # --- vigia: a palavra de ativação ---
 
-    def vigiar(self, pausado: Callable[[], bool] = lambda: False) -> None:
+    def vigiar(
+        self,
+        falando: Callable[[], bool] = lambda: False,
+        ecos: Callable[[], tuple[str, ...]] = lambda: (),
+        ao_interromper: Callable[[], None] = lambda: None,
+    ) -> None:
         """Microfone aberto até chegar "Orion". Nada é guardado: cada fala é transcrita e solta.
 
-        `pausado` diz quando o áudio deve ser ignorado (o Orion falando). Lança ErroDeVoz se não
-        puder começar.
+        Com o Orion falando (`falando`), o microfone ouve a voz dele: o que se parece com as
+        `ecos` (frases que ele disse há pouco) é descartado, e um "Orion" de verdade o interrompe
+        (`ao_interromper`). Sem cancelamento de eco, fone de ouvido funciona bem melhor que
+        caixas de som. Lança ErroDeVoz se não puder começar.
         """
         with self._trava:
             if self._estado.fase != "pronta":
@@ -188,7 +197,7 @@ class Ditado:
             raise stt.ErroDeVoz(str(erro)) from erro
         self._thread = threading.Thread(
             target=self._laco_da_vigia,
-            args=(fila, fechar, dispositivo, detector, pausado),
+            args=(fila, fechar, dispositivo, detector, falando, ecos, ao_interromper),
             name="voz-vigia",
             daemon=True,
         )
@@ -201,10 +210,10 @@ class Ditado:
         if self._thread is not None and self._thread is not threading.current_thread():
             self._thread.join(esperar_s)
 
-    def _laco_da_vigia(self, fila, fechar, dispositivo, detector, pausado) -> None:
+    def _laco_da_vigia(self, fila, fechar, dispositivo, detector, *voz) -> None:
         erro = ""
         try:
-            erro = self._vigiar(fila, dispositivo, detector, pausado)
+            erro = self._vigiar(fila, dispositivo, detector, *voz)
         except Exception:
             log.exception("falha inesperada na vigia")
             erro = "A escuta pela palavra Orion parou por um erro."
@@ -220,13 +229,12 @@ class Ditado:
         else:
             self._mudar(fase="pronta", acordado=False)
 
-    def _vigiar(self, fila, dispositivo, detector, pausado) -> str:
+    def _vigiar(self, fila, dispositivo, detector, falando, ecos, ao_interromper) -> str:
         """Devolve o motivo do erro, ou vazio se foi parada a pedido."""
         reamostrador = pcm.Reamostrador(dispositivo.taxa, dispositivo.canais)
         segmentador = Segmentador(detector)
         ultimo_audio = self._relogio()
         espera_ate: float | None = None  # depois de só "Orion": até quando o pedido vale
-        parado = False
         while not self._cancelar.is_set():
             if espera_ate is not None and self._relogio() > espera_ate:
                 espera_ate = None
@@ -238,20 +246,15 @@ class Ditado:
                     return "O microfone não enviou áudio."
                 continue
             ultimo_audio = self._relogio()
-            if pausado():  # o Orion falando: o que o microfone ouve é ele mesmo
-                if not parado:
-                    segmentador.reiniciar()
-                    reamostrador = pcm.Reamostrador(dispositivo.taxa, dispositivo.canais)
-                parado = True
-                continue
-            parado = False
             for parte in reamostrador.alimentar(np.frombuffer(dados, dtype=np.int16)):
                 voz = parte.astype(np.float32) / 32768.0
                 for fala in segmentador.alimentar(voz):
-                    espera_ate = self._tratar(fala, espera_ate)
+                    espera_ate = self._tratar(fala, espera_ate, falando, ecos, ao_interromper)
         return ""
 
-    def _tratar(self, fala: np.ndarray, espera_ate: float | None) -> float | None:
+    def _tratar(
+        self, fala: np.ndarray, espera_ate: float | None, falando, ecos, ao_interromper
+    ) -> float | None:
         """Transcreve uma fala e age. Devolve o novo prazo do pedido (ou None)."""
         with self._trava:
             transcritor = self._transcritor
@@ -268,7 +271,11 @@ class Ditado:
         texto = " ".join(t.texto for t in trechos).strip()
         if not texto:
             return espera_ate
+        if ativacao.eh_eco(texto, ecos()):
+            return espera_ate  # o próprio Orion, ouvido de volta pelo microfone
         achou, resto = ativacao.procurar(texto)
+        if achou and falando():
+            ao_interromper()  # "Orion" por cima da fala dele: corta e ouve
         if espera_ate is not None:  # já acordado: esta fala é o pedido
             pedido = resto if achou else texto
         elif achou:

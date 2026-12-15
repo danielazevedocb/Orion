@@ -3,6 +3,7 @@
 import threading
 import time
 
+import numpy as np
 import pytest
 
 from app.voice import stt, tts
@@ -476,3 +477,116 @@ def test_ajustes_baixam_a_voz_da_fala_sem_mexer_nos_modelos_de_ouvir(monkeypatch
 
     assert baixados == ["fala"] and dialogo.seguranca.botao_fala.isHidden()
     assert "baixada e pronta" in dialogo.seguranca.estado_da_fala.text()
+
+
+# --- nível, ecos e a cabeça ---
+
+
+def test_nivel_acompanha_o_som_que_toca_e_zera_ao_parar():
+    segura = threading.Event()
+    f, _, saida = falante(saida=SaidaFalsa(segura))
+    assert f.nivel() == 0.0
+
+    f.falar("Uma frase comprida o bastante para tocar por um tempo.")
+    assert esperar(lambda: f.estado().fase == "falando")
+    # O motor falso gera zeros: som nenhum. Com som de verdade o nível sobe.
+    assert f.nivel() == 0.0
+    f.parar()
+    segura.set()
+
+    assert f.nivel() == 0.0
+    f.desligar()
+
+
+def test_nivel_sobe_com_som_de_verdade():
+    class MotorComSom(MotorFalso):
+        def sintetizar(self, frase):
+            self.frases.append(frase)
+            yield (np.full(TAXA, 12_000, dtype=np.int16)).tobytes()  # 1 s de onda quadrada
+
+    segura = threading.Event()
+    f, _, _ = falante(motor=MotorComSom(), saida=SaidaFalsa(segura))
+
+    f.falar("Uma frase comprida o bastante para tocar por um tempo.")
+
+    assert esperar(lambda: f.nivel() > 0.5)
+    segura.set()
+    f.desligar()
+
+
+def test_ecos_guarda_o_que_foi_falado_e_esquece_com_o_tempo(monkeypatch):
+    f, _, _ = falante()
+    f.falar("Abri o bloco de notas para você.")
+
+    assert f.ecos() == ("Abri o bloco de notas para você.",)
+    monkeypatch.setattr(tts, "ECO_S", -1.0)  # tudo ficou velho
+    assert f.ecos() == ()
+    f.desligar()
+
+
+def test_cabeca_ouve_enquanto_ouve_e_fala_enquanto_fala(janela):
+    voz_ligada(janela)
+
+    janela.falar()
+    janela._atualizar_voz()
+    assert janela.cabeca.voz == "ouvindo"
+
+    janela.ditado.cancelar()
+    assert esperar(lambda: janela.ditado.estado().fase == "pronta")
+    janela.som.segura = threading.Event()
+    janela._concluir("Uma resposta longa para ser cortada no meio da fala.", "ocioso")
+    assert esperar(lambda: janela.falante.estado().fase == "falando")
+    janela._atualizar_voz()
+    assert janela.cabeca.voz == "falando"
+    janela.som.segura.set()
+    assert esperar(lambda: janela.falante.estado().fase == "pronta")
+    janela._atualizar_voz()
+    assert janela.cabeca.voz == ""
+
+
+def test_cortar_a_fala_com_esc_mostra_o_anel(janela):
+    voz_ligada(janela)
+    janela.som.segura = threading.Event()
+    janela._concluir("Uma resposta longa para ser cortada no meio da fala.", "ocioso")
+    assert esperar(lambda: janela.falante.estado().fase == "falando")
+    janela.cabeca.cortar_fala = lambda: janela.__dict__.setdefault("cortes", []).append(1)
+
+    janela.cancelar_ou_fechar()
+    janela.som.segura.set()
+
+    assert janela.cortes == [1]
+    janela.cancelar_ou_fechar()  # sem fala: nada a cortar
+    assert janela.cortes == [1]
+
+
+def test_orion_por_voz_corta_a_fala_e_a_cabeca_mostra_o_anel_na_janela(janela):
+    from test_ativacao import ModeloPorFala
+    from test_ditado import VadFalso
+
+    janela.ditado = Ditado(
+        backend=janela.mic,
+        transcritor=lambda: stt.Transcritor(
+            lambda d, c, p: ModeloPorFala(["Orion, para e abre o paint"]), modelo=stt.VOZ
+        ),
+        detector=VadFalso,
+        modelo_presente=lambda: True,
+    )
+    voz_ligada(janela)
+    janela.config.voz_palavra_de_ativacao = True  # depois de pronta: a vigia arma na hora
+    janela.som.segura = threading.Event()
+    janela._concluir("Uma resposta longa para ser cortada no meio da fala.", "ocioso")
+    assert esperar(lambda: janela.falante.estado().fase == "falando")
+    janela._atualizar_voz()  # arma a vigia
+    cortes = []
+    janela.cabeca.cortar_fala = lambda: cortes.append(1)
+
+    from test_ativacao import falar
+
+    falar(janela.mic)
+    time.sleep(1)
+
+    assert esperar(lambda: janela.ditado.estado().resultado == "texto")
+    assert janela.falante.estado().fase == "pronta"  # a fala foi cortada pela voz
+    janela._atualizar_voz()
+    assert cortes == [1] and janela.entrada.toPlainText() == "para e abre o paint"
+    janela.som.segura.set()

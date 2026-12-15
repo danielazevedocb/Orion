@@ -28,6 +28,8 @@ GOMOS = 32
 FAIXAS_PROFUNDIDADE = 4
 PASSO_DO_FUNDO = 3  # px entre as linhas de fundo do palco
 DURACAO_DO_PULSO = 0.8  # segundos
+DURACAO_DO_CORTE = 0.35  # a fala cortada: o anel que se fecha
+SUAVIZAR_NIVEL = 0.35  # o quanto o brilho da voz anda em direção ao som a cada quadro
 INTERVALO_DO_PISCAR = 4.5  # segundos
 DURACAO_DO_PISCAR = 0.18
 ALTURA_DOS_OLHOS = 0.1  # y do centro, nas coordenadas da malha
@@ -197,6 +199,10 @@ class Cabeca(QWidget):
         self.reduzir(False)
         self.estado = "ocioso"
         self.gravando = False  # sobreposição: o chat segue usável durante a gravação
+        self.voz = ""  # sobreposição: "", "ouvindo" ou "falando"
+        self._nivel_alvo = 0.0  # força do som que o Orion está falando, de 0 a 1
+        self._nivel = 0.0
+        self._corte_desde = -DURACAO_DO_CORTE
         self._ferramenta = ""
         self._ferramenta_ate = 0.0
         self._erro_ate = 0.0
@@ -229,6 +235,16 @@ class Cabeca(QWidget):
     def definir_gravando(self, gravando: bool) -> None:
         self.gravando = gravando
         self.update()
+
+    def definir_voz(self, voz: str, nivel: float = 0.0) -> None:
+        """ "ouvindo": ondas e olhos fortes; "falando": o brilho acompanha o som (`nivel`)."""
+        self.voz = voz
+        self._nivel_alvo = max(0.0, min(1.0, nivel)) if voz == "falando" else 0.0
+
+    def cortar_fala(self) -> None:
+        """A fala foi interrompida: um anel se fecha depressa e a cabeça volta a ouvir."""
+        if not self.reduzir_movimento:
+            self._corte_desde = self.agora()
 
     def mostrar_ferramenta(self, nome: str) -> None:
         self._ferramenta = nome
@@ -272,6 +288,12 @@ class Cabeca(QWidget):
             cor_base = tema.DANGER
         cor_base = self._transicao.em(cor_base, t, imediata=self.reduzir_movimento)
         brilho = 0.85 + 0.15 * math.sin(2 * math.pi * t / 4)
+        if self.voz == "ouvindo":
+            brilho = 1.0  # olhos no máximo
+        elif self.voz == "falando":
+            self._nivel += (self._nivel_alvo - self._nivel) * SUAVIZAR_NIVEL
+            # Com movimento reduzido o brilho não pisca no ritmo da voz: fica fixo e alto.
+            brilho = 0.7 + 0.3 * self._nivel if movimento else 0.95
 
         self._desenhar_halo(pintor, centro, raio, cor_base)
         projetar = self._camera(t, centro, raio, movimento)
@@ -308,6 +330,13 @@ class Cabeca(QWidget):
 
         if self.gravando:
             self._desenhar_gravacao(pintor, centro, raio, t * movimento)
+        if self.voz == "ouvindo":
+            self._desenhar_escuta(pintor, centro, raio, t * movimento)
+        elif self.voz == "falando":
+            self._desenhar_fala(pintor, centro, raio, self._nivel if movimento else 0.5)
+        corte = (t - self._corte_desde) / DURACAO_DO_CORTE
+        if 0 <= corte < 1 and movimento:
+            self._desenhar_corte(pintor, centro, raio, corte)
 
         fonte = QFont(tema.FONTE_TITULO)
         fonte.setPixelSize(13)
@@ -427,6 +456,29 @@ class Cabeca(QWidget):
         pintor.setBrush(Qt.BrushStyle.NoBrush)
         pintor.setPen(QPen(_cor(tema.DANGER, int(110 + 145 * pulso)), 2.0))
         pintor.drawEllipse(centro, raio * 1.18, raio * 1.48)
+
+    def _desenhar_escuta(self, pintor, centro, raio, t) -> None:
+        """Ondas ciano que se afastam da cabeça; com t = 0 (movimento reduzido), ficam paradas."""
+        pintor.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(3):
+            fase = (t / 1.5 + i / 3) % 1.0
+            escala = 1.12 + 0.45 * fase
+            pintor.setPen(QPen(_cor(tema.ACCENT_FORTE, int(170 * (1 - fase))), 2.0))
+            pintor.drawEllipse(centro, raio * escala, raio * escala * 1.25)
+
+    def _desenhar_fala(self, pintor, centro, raio, nivel) -> None:
+        """Um anel que cresce e acende com a força da voz."""
+        pintor.setBrush(Qt.BrushStyle.NoBrush)
+        pintor.setPen(QPen(_cor(tema.ACCENT_FORTE, int(90 + 150 * nivel)), 2.0))
+        escala = 1.12 + 0.12 * nivel
+        pintor.drawEllipse(centro, raio * escala, raio * escala * 1.25)
+
+    def _desenhar_corte(self, pintor, centro, raio, parte) -> None:
+        """Anel âmbar que se fecha sobre a cabeça: a fala acabou de ser cortada."""
+        pintor.setBrush(Qt.BrushStyle.NoBrush)
+        pintor.setPen(QPen(_cor(tema.WARN, int(220 * (1 - parte))), 2.5))
+        escala = 1.6 - 0.45 * parte
+        pintor.drawEllipse(centro, raio * escala, raio * escala * 1.25)
 
     def _desenhar_fundo(self, pintor: QPainter, centro: QPointF) -> None:
         """Gradiente e linhas fixas, refeitos só quando o palco muda de tamanho ou de escala."""
