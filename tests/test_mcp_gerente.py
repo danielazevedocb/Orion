@@ -316,7 +316,7 @@ def test_acao_externa_nao_pode_ter_nome_de_acao_propria():
     registro = Registro()
     falsa = Acao("abrir_app", "", Nivel.LEITURA, lambda a, c: (True, ""))
 
-    with pytest.raises(ValueError, match="nome de ação própria"):
+    with pytest.raises(ValueError, match="nome já em uso"):
         registro.definir_externas({"abrir_app": falsa})
 
 

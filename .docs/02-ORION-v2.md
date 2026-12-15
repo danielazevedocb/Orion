@@ -89,6 +89,26 @@ Depende de RF-14 da [v1](01-ORION-v1.md) (Comando direto e Agente). O modo **Aut
 Depende de RF-15 da [v1](01-ORION-v1.md) (habilidades em camadas).
 - **Plugins:** complementos opcionais em `plugins/` (novas ferramentas, ações na bandeja, ganchos antes/depois da execução), ativados e desativados nas configurações.
 - Plugin declara permissões e nível de cada ferramenta, como qualquer outra.
+- **Como escrever:** um arquivo `.py` em `%APPDATA%\Orion\plugins\` (o nome vira o id: minúsculas, números e `_`) com:
+  ```python
+  from app.permissoes import Nivel
+  from app.skills import Acao, Habilidade
+
+  PLUGIN = {"nome": "Exemplo", "descricao": "O que faz.", "api": 1}
+  HABILIDADE = Habilidade("Exemplo", "x", (
+      Acao(nome="ola", descricao="Diz olá.", nivel=Nivel.LEITURA,
+           executar=lambda argumentos, contexto: (True, "olá")),
+  ))
+
+  def antes(acao, argumentos): ...   # None/True deixa passar; False ou um texto veta
+  def depois(acao, ok, resultado): ...  # só observa
+  def ao_ativar(): ...
+  def ao_desativar(): ...
+  ```
+  Tudo é opcional, menos `PLUGIN`. Só entra em uso depois de ativado em AJUSTES, aba Integrações.
+- **Segurança:** o plugin roda dentro do Orion, sem isolamento; a ativação fica presa ao hash dos arquivos. Decisões completas no [índice, §10](00-ORION-Indice.md#10-registro-de-decisões).
+
+→ **Evolui em:** as **ações de plugin na bandeja** ficam para a [v3](03-ORION-v3.md#rf-08), junto com a bandeja do sistema.
 
 ### RF-16 Suporte a MCP (Model Context Protocol)
 - O Orion atua como **cliente MCP**: conecta a servidores (processo local via stdio ou endereço HTTP) e expõe as ferramentas deles ao agente.
@@ -268,7 +288,7 @@ Cartão central na primeira abertura do dia ou por "bom dia":
 - [x] Botão de microfone e estados Ouvindo, Falando, Interrompido
 - [x] Selo de gravação, contorno vermelho e lembrete aos participantes
 - [x] Cartão do Desk diário (blocos Clima, Agenda e E-mails; Tarefas e Lembretes quando houver fonte)
-- [ ] Abas Voz e Integrações nas configurações (Integrações feita, só para servidores MCP; faltam a aba Voz, os plugins e a conexão com Outlook e calendário)
+- [ ] Abas Voz e Integrações nas configurações (Integrações feita, com servidores MCP e plugins; faltam a aba Voz e a conexão com Outlook e calendário)
 - [x] Painel Cérebro com busca, citação, privado e importar vault
 
 ---

@@ -19,8 +19,12 @@ def primeira_do_dia(ajustes: configuracao.Config, hoje: date | None = None) -> b
 
 
 def marcar_o_dia(ajustes: configuracao.Config, hoje: date | None = None) -> None:
-    ajustes.desk_ultimo_dia = (hoje or date.today()).isoformat()
-    configuracao.salvar(ajustes)
+    dia = (hoje or date.today()).isoformat()
+    # Sobre o que está no disco: a cópia em memória pode estar velha (plugin desativado por
+    # outra thread) e gravá-la inteira desfaria isso.
+    atual = configuracao.carregar()
+    atual.desk_ultimo_dia = ajustes.desk_ultimo_dia = dia
+    configuracao.salvar(atual)
 
 
 class Resumo(QThread):

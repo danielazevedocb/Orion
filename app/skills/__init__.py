@@ -8,8 +8,10 @@ import json
 import logging
 import pkgutil
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Protocol
 from urllib.parse import urlsplit
 
 from app.filtro import ocultar
@@ -125,6 +127,13 @@ def negar(pergunta: Pergunta) -> tuple[bool, bool]:
     return False, False
 
 
+class Ganchos(Protocol):
+    def antes(self, nome: str, dados: dict) -> str | None:
+        """O motivo do veto, ou None para deixar a ação seguir."""
+
+    def depois(self, nome: str, ok: bool, mensagem: str) -> None: ...
+
+
 class Registro:
     def __init__(self, habilidades: list[Habilidade] | None = None) -> None:
         habilidades = descobrir() if habilidades is None else habilidades
@@ -136,22 +145,39 @@ class Registro:
         if len(self.acoes) != len(acoes):
             raise ValueError("há duas ações com o mesmo nome")
         self._embutidas = dict(self.acoes)
+        self._externas: dict[str, dict[str, Acao]] = {}
+        self._trava_externas = threading.Lock()
+        self.ganchos: Ganchos | None = None
 
     @property
     def nomes_proprios(self) -> frozenset[str]:
         """Os nomes das ações do Orion, que nenhuma ação de servidor externo pode tomar."""
         return frozenset(self._embutidas)
 
-    def definir_externas(self, externas: dict[str, Acao]) -> None:
-        """Troca de uma vez as ações dos servidores MCP; as próprias nunca são substituídas.
+    def definir_externas(self, externas: dict[str, Acao], origem: str = "mcp") -> None:
+        """Troca de uma vez as ações de uma origem (servidores MCP ou plugins).
 
-        O dicionário novo é montado inteiro e atribuído de uma vez: outra thread que esteja
+        As do Orion nunca são substituídas e vêm primeiro na ordem de busca de comandos. O
+        dicionário novo é montado inteiro e atribuído de uma vez: outra thread que esteja
         montando a lista de ferramentas enxerga o antigo ou o novo, nunca um meio-termo.
         """
-        repetidas = set(externas) & set(self._embutidas)
-        if repetidas:
-            raise ValueError(f"ação externa com nome de ação própria: {', '.join(repetidas)}")
-        self.acoes = {**self._embutidas, **externas}
+        with self._trava_externas:  # a sincronização do MCP e a dos plugins são threads diferentes
+            repetidas = set(externas) & set(self._embutidas)
+            for outra, grupo in self._externas.items():
+                if outra != origem:
+                    repetidas |= set(externas) & set(grupo)
+            if repetidas:
+                raise ValueError(f"ação externa com nome já em uso: {', '.join(sorted(repetidas))}")
+            grupos = {**self._externas, origem: dict(externas)}
+            self._externas = grupos
+            self.acoes = {
+                **self._embutidas,
+                **{n: a for g in grupos.values() for n, a in g.items()},
+            }
+
+    def definir_ganchos(self, ganchos: "Ganchos | None") -> None:
+        """Plugins observam e podem vetar toda ação, de qualquer origem (RF-15)."""
+        self.ganchos = ganchos
 
     def esquemas(self) -> list[dict]:
         return [
@@ -218,6 +244,10 @@ class Registro:
             else resumir_argumentos(dados)
         )
         log.info("%s %.300r", nome, no_log)
+        ganchos = self.ganchos
+        if ganchos is not None and (veto := ganchos.antes(nome, dados)) is not None:
+            log.info("%s vetado por plugin", nome)
+            return False, veto
         try:
             if not self._autorizar(acao, dados, contexto, confirmar):
                 log.info("%s não autorizado", nome)
@@ -234,6 +264,8 @@ class Registro:
         sem_texto = acao.externo and (ok or acao.esquema is not None)
         resultado = f"<{len(mensagem)} caracteres>" if sem_texto else ocultar(mensagem)
         log.info("%s %s: %.500s", nome, "ok" if ok else "falhou", resultado)
+        if ganchos is not None:
+            ganchos.depois(nome, ok, mensagem)
         return ok, mensagem
 
     def _autorizar(self, acao: Acao, dados: dict, contexto: Contexto, confirmar: Confirmar) -> bool:

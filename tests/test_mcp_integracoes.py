@@ -310,7 +310,7 @@ def test_janela_sem_servidor_nao_abre_nada(janela, monkeypatch):
 
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("abriu"))
 
-    janela.iniciar_mcp()
+    janela.iniciar_integracoes()
 
     assert janela._sincronia is None and acoes(janela) == []
 
@@ -318,7 +318,7 @@ def test_janela_sem_servidor_nao_abre_nada(janela, monkeypatch):
 def test_janela_conecta_o_servidor_em_segundo_plano(janela):
     gravar(srv())
 
-    janela.iniciar_mcp()
+    janela.iniciar_integracoes()
 
     assert esperar(lambda: "mcp_falso__eco" in janela.registro.acoes)
     assert esperar(lambda: janela._sincronia is None)
@@ -327,7 +327,7 @@ def test_janela_conecta_o_servidor_em_segundo_plano(janela):
 def test_servidor_que_falha_vira_notificacao_sem_derrubar_a_janela(janela):
     gravar(ServidorMcp("quebrado", "programa-que-nao-existe-12345"), srv())
 
-    janela.iniciar_mcp()
+    janela.iniciar_integracoes()
 
     assert esperar(lambda: "mcp_falso__eco" in janela.registro.acoes)
     assert esperar(lambda: janela.notificacoes.lista.count() >= 1)
@@ -339,7 +339,7 @@ def test_fechar_a_janela_encerra_os_servidores():
 
     gravar(srv())
     j = Janela()
-    j.iniciar_mcp()
+    j.iniciar_integracoes()
     assert esperar(lambda: "mcp_falso__eco" in j.registro.acoes)
     pid = j.gerente._clientes["falso"]._processo.pid
 
@@ -354,7 +354,7 @@ def test_fechar_no_meio_da_sincronizacao_nao_trava(monkeypatch):
 
     gravar(srv(modo="trava"))  # lista as ferramentas normalmente
     j = Janela()
-    j.iniciar_mcp()
+    j.iniciar_integracoes()
 
     j.close()
 
@@ -363,11 +363,11 @@ def test_fechar_no_meio_da_sincronizacao_nao_trava(monkeypatch):
 
 def test_mudanca_em_ajustes_durante_a_sincronizacao_e_refeita_ao_terminar(janela):
     gravar(srv())
-    janela.iniciar_mcp()
+    janela.iniciar_integracoes()
     assert janela._sincronia is not None
     gravar(srv(), srv("segundo"))  # AJUSTES mudou enquanto a primeira leitura corria
 
-    janela.iniciar_mcp()
+    janela.iniciar_integracoes()
 
     assert janela._ressincronizar
     assert esperar(lambda: "mcp_segundo__eco" in janela.registro.acoes)
@@ -392,7 +392,7 @@ def test_fechar_durante_a_listagem_de_ferramentas_nao_trava():
 
     gravar(srv(modo="trava_lista"))  # o servidor nunca responde ao tools/list
     j = Janela()
-    j.iniciar_mcp()
+    j.iniciar_integracoes()
     time.sleep(0.5)  # a leitura já está esperando o servidor
 
     começou = time.monotonic()

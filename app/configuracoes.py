@@ -60,6 +60,9 @@ from app.config import (
 )
 from app.llm import testar_conexao, traduzir_erro
 from app.permissoes import MODOS, Modo, Nivel
+from app.plugins import API
+from app.plugins.descoberta import Visao, instantaneo, pasta
+from app.plugins.gerente import listar as listar_plugins
 from app.tools import ErroDeFerramenta, abrir_app, arquivos, clima, outlook
 from app.voice import reuniao, stt, tts
 
@@ -1033,12 +1036,46 @@ _NIVEIS_NA_TELA = {
 }
 
 
+AVISO_DO_PLUGIN = (
+    "Este código roda DENTRO do Orion, com acesso total: a conversa, os arquivos e a chave do "
+    "provedor. Ative só o que você mesmo escreveu ou leu por inteiro. O Orion não consegue "
+    "isolá-lo nem encerrar threads que ele criar; a limpeza completa só vem ao reiniciar."
+)
+
+
+def cartao_de_ativacao(v: Visao) -> tuple[str, str]:
+    """(pergunta, detalhe) do cartão. O resumo vem da leitura do código, sem executá-lo."""
+    p = v.previa
+    nome = p.nome or v.candidato.id
+    if p.lido:
+        acoes = [
+            f"  • {n} ({_NIVEIS_NA_TELA.get(nivel, 'nível calculado no código')})"
+            for n, nivel in p.acoes
+        ]
+        ferramentas = "\n".join(acoes) or "  (nenhuma)"
+        ganchos = ", ".join(p.ganchos) or "nenhum"
+        resumo = f"Ferramentas que o código declara:\n{ferramentas}\nGanchos: {ganchos}"
+    else:
+        resumo = "Não consegui ler o que o código declara sem executá-lo."
+    detalhe = (
+        f"Pasta: {v.candidato.caminho}\nAPI do plugin: {API}\nHash: {v.impressao[:16]}…\n\n"
+        f"{resumo}\n\nO resumo acima é lido do texto do código; o plugin pode fazer outra coisa "
+        f"ao rodar.\n\n{AVISO_DO_PLUGIN}"
+    )
+    return f"Ativar o plugin '{nome}' e deixá-lo rodar dentro do Orion?", detalhe
+
+
 class AbaIntegracoes(QWidget):
     """Servidores MCP (RF-16) e o nível de cada ferramenta deles."""
 
-    def __init__(self, config: Config, catalogo=lambda: []) -> None:
+    def __init__(self, config: Config, catalogo=lambda: [], plugins=lambda: []) -> None:
         super().__init__()
         self._catalogo = catalogo
+        self._plugins = plugins
+        # Só o que o usuário mexeu nesta janela; o resto vem do disco na hora de salvar, porque um
+        # plugin pode ter sido desligado (gancho que falhou) enquanto AJUSTES estava aberto.
+        self._ligados: dict[str, str] = {}
+        self._desligados: set[str] = set()
         self._regras = dict(config.mcp_regras)
         self._tocadas: set[str] = set()  # só o que o usuário mexeu vira regra
         self._linhas: list[tuple[str, str, str, QComboBox, QCheckBox]] = []
@@ -1086,9 +1123,98 @@ class AbaIntegracoes(QWidget):
         interno.addWidget(self.vazio)
         self.recarregar()
 
+        modulos = QGroupBox("Plugins")
+        coluna_plugins = QVBoxLayout(modulos)
+        coluna_plugins.addWidget(
+            _apoio(
+                "Código Python seu, na pasta de plugins, que roda dentro do Orion. Todos começam "
+                "desligados. Se o código mudar depois de ativado, o plugin volta a desligado."
+            )
+        )
+        self.lista_plugins = QListWidget()
+        self.lista_plugins.setAccessibleName("Plugins")
+        self.lista_plugins.setMaximumHeight(110)
+        self.lista_plugins.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.lista_plugins.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.lista_plugins.itemChanged.connect(self._ao_marcar_plugin)
+        coluna_plugins.addWidget(self.lista_plugins)
+        self.botao_pasta = QPushButton("ABRIR A PASTA DE PLUGINS")
+        self.botao_pasta.setAutoDefault(False)
+        self.botao_pasta.clicked.connect(self.abrir_pasta)
+        coluna_plugins.addWidget(self.botao_pasta, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.recarregar_plugins(config)
+
         layout = QVBoxLayout(self)
         layout.addWidget(servidores)
+        layout.addWidget(modulos)
         layout.addWidget(ferramentas, stretch=1)
+
+    # --- plugins ---
+
+    def recarregar_plugins(self, config: Config | None = None) -> None:
+        """Lê a pasta. Só vale como ativo o que tem exatamente o hash em que foi ativado."""
+        ativos = (config or configuracao.carregar()).plugins_ativos
+        self.lista_plugins.blockSignals(True)
+        self.lista_plugins.clear()
+        for v in self._plugins():
+            mudou = v.candidato.id in ativos and ativos[v.candidato.id] != v.impressao
+            ligado = bool(v.impressao) and ativos.get(v.candidato.id) == v.impressao
+            nome = v.previa.nome or v.candidato.id
+            nota = (
+                v.erro
+                or ("o código mudou desde a ativação: ative de novo" if mudou else "")
+                or ", ".join(f"{n} ({_NIVEIS_NA_TELA.get(nv, nv)})" for n, nv in v.ferramentas)
+            )
+            texto = "  ·  ".join(p for p in (nome, v.previa.descricao, nota) if p)
+            item = QListWidgetItem(texto)
+            item.setToolTip(_dica(f"{v.candidato.caminho}\n{nota}".strip()))
+            item.setData(Qt.ItemDataRole.UserRole, v)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if ligado else Qt.CheckState.Unchecked)
+            self.lista_plugins.addItem(item)
+        if not self.lista_plugins.count():
+            self.lista_plugins.addItem(QListWidgetItem("Nenhum plugin na pasta."))
+            self.lista_plugins.item(0).setFlags(Qt.ItemFlag.NoItemFlags)
+        self.lista_plugins.blockSignals(False)
+
+    def _ao_marcar_plugin(self, item: QListWidgetItem) -> None:
+        v = item.data(Qt.ItemDataRole.UserRole)
+        if v is None:
+            return
+        id_ = v.candidato.id
+        if item.checkState() != Qt.CheckState.Checked:
+            self._ligados.pop(id_, None)
+            self._desligados.add(id_)
+            return
+        try:
+            # O hash e o resumo do cartão saem da mesma leitura: o que o usuário vê é o que aprova.
+            agora, resumo, _ = instantaneo(v.candidato)
+        except (OSError, ValueError):
+            agora, resumo = "", v.previa
+        pergunta, detalhe = cartao_de_ativacao(replace(v, impressao=agora, previa=resumo))
+        if agora and _confirmar(self, "Ativar plugin", pergunta, detalhe, "Ativar"):
+            self._ligados[id_] = agora
+            self._desligados.discard(id_)
+            return
+        self.lista_plugins.blockSignals(True)
+        item.setCheckState(Qt.CheckState.Unchecked)
+        self.lista_plugins.blockSignals(False)
+
+    def abrir_pasta(self) -> None:
+        destino = pasta()
+        try:
+            destino.mkdir(parents=True, exist_ok=True)
+            os.startfile(destino)  # noqa: S606 (pasta do próprio Orion)
+        except OSError:
+            QMessageBox.warning(self, "Plugins", f"Não consegui abrir a pasta:\n{destino}")
+
+    def plugins_ativos(self, base: dict[str, str] | None = None) -> dict[str, str]:
+        """O que está ativo no disco agora, mais as mudanças feitas nesta janela."""
+        ativos = dict(configuracao.carregar().plugins_ativos if base is None else base)
+        ativos.update(self._ligados)
+        for id_ in self._desligados:
+            ativos.pop(id_, None)
+        return ativos
 
     # --- servidores ---
 
@@ -1168,9 +1294,9 @@ class AbaIntegracoes(QWidget):
         """As regras de antes, mais as que o usuário mexeu agora, cada uma presa à definição que
         ele viu. Ferramenta que ele só olhou continua sem regra: salvar outra coisa não a aprova."""
         regras = dict(self._regras)
-        for chave, _, impressao, nivel, ativa in self._linhas:
+        for chave, _, hash_, nivel, ativa in self._linhas:
             if chave in self._tocadas:
-                regras[chave] = RegraMcp(nivel.currentData(), ativa.isChecked(), impressao)
+                regras[chave] = RegraMcp(nivel.currentData(), ativa.isChecked(), hash_)
         nomes = {s.nome for s in self._servidores_todos()}
         return {c: r for c, r in regras.items() if c.partition("/")[0] in nomes}
 
@@ -1211,7 +1337,13 @@ class Configuracoes(QDialog):
         self.seguranca.setAutoFillBackground(False)  # setWidget liga o fundo cinza do Qt
         abas.addTab(rolagem, "Segurança")
         gerente = getattr(parent, "gerente", None)
-        self.integracoes = AbaIntegracoes(config, gerente.catalogo if gerente else lambda: [])
+        plugins = getattr(parent, "plugins", None)
+        self.integracoes = AbaIntegracoes(
+            # O que vale é o do disco: a cópia que a janela guarda pode estar velha.
+            replace(config, plugins_ativos=configuracao.carregar().plugins_ativos),
+            gerente.catalogo if gerente else lambda: [],
+            lambda: listar_plugins(plugins),
+        )
         rolagem_mcp = QScrollArea()
         rolagem_mcp.setWidgetResizable(True)
         rolagem_mcp.setFrameShape(QFrame.Shape.NoFrame)
@@ -1278,6 +1410,7 @@ class Configuracoes(QDialog):
             troca_automatica=self.troca.isChecked(),
             mcp_servidores=self.integracoes.servidores(),
             mcp_regras=self.integracoes.regras(),
+            plugins_ativos=self.integracoes.plugins_ativos(),
             orcamento_mensal=self.uso.limite.value(),
             bloquear_no_orcamento=self.uso.bloquear.isChecked(),
         )
@@ -1358,8 +1491,8 @@ class Configuracoes(QDialog):
             "Serão apagados: configurações, chaves salvas, logs, contagem de uso, a conversa e o "
             "áudio das gravações.\n"
             f"Continuam no computador: os arquivos em {arquivos.raiz()} (inclusive as atas de "
-            "reunião) e nas outras pastas, o modelo de voz, arquivos que você exportou e o "
-            "arquivo .env, se existir.",
+            "reunião) e nas outras pastas, o código dos seus plugins (desligados), o modelo de "
+            "voz, arquivos que você exportou e o arquivo .env, se existir.",
             "Apagar tudo",
         ):
             self.apagar_tudo()

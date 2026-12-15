@@ -85,6 +85,7 @@ from app.painel_cerebro import PainelCerebro
 from app.painel_clima import PainelClima
 from app.painel_mapa import PainelMapa
 from app.permissoes import Pergunta
+from app.plugins.gerente import GerentePlugins
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
 from app.tools import arquivos
@@ -204,21 +205,26 @@ class Pedido(QThread):
         self._decidido.set()
 
 
-class SincroniaMcp(QThread):
-    """Inicia os servidores MCP e lê as ferramentas deles fora da thread da interface."""
+class Sincronia(QThread):
+    """Liga os plugins e os servidores MCP de AJUSTES, fora da thread da interface."""
 
-    pronta = Signal(list)  # avisos, um por servidor que falhou
+    pronta = Signal(list)  # avisos, um por plugin ou servidor que falhou
 
-    def __init__(self, gerente: Gerente, parent: QWidget) -> None:
+    def __init__(self, plugins: GerentePlugins, mcp: Gerente, parent: QWidget) -> None:
         super().__init__(parent)
-        self._gerente = gerente
+        self._plugins, self._mcp = plugins, mcp
 
     def run(self) -> None:
-        try:
-            avisos = self._gerente.sincronizar(self.isInterruptionRequested)
-        except Exception:
-            log.exception("sincronização MCP falhou")
-            avisos = ["Servidores MCP: falha inesperada. Veja o log."]
+        avisos: list[str] = []
+        for nome, sincronizar in (
+            ("Plugins", self._plugins.sincronizar),
+            ("Servidores MCP", lambda: self._mcp.sincronizar(self.isInterruptionRequested)),
+        ):
+            try:
+                avisos += sincronizar()
+            except Exception:
+                log.exception("sincronização de %s falhou", nome)
+                avisos.append(f"{nome}: falha inesperada. Veja o log.")
         self.pronta.emit(avisos)
 
 
@@ -234,6 +240,9 @@ class Entrada(QTextEdit):
 
 
 class Janela(QWidget):
+    plugin_avisou = Signal(str)  # vem da thread do pedido, onde os ganchos rodam
+    plugins_mudaram = Signal(object)  # plugins_ativos regravado fora da thread da interface
+
     def __init__(self) -> None:
         super().__init__()
         tema.carregar_fontes()
@@ -246,8 +255,13 @@ class Janela(QWidget):
         self._desk: desk.Resumo | None = None  # o Desk automático do dia, em segundo plano
         self._confirmacao: Confirmacao | None = None
         self.registro = Registro()
-        self.gerente = Gerente(self.registro)  # os servidores só abrem em iniciar_mcp()
-        self._sincronia: SincroniaMcp | None = None
+        self.gerente = Gerente(self.registro)  # os servidores só abrem em iniciar_integracoes()
+        self.plugins = GerentePlugins(
+            self.registro, avisar=self.plugin_avisou.emit, ao_mudar=self.plugins_mudaram.emit
+        )
+        self.plugins_mudaram.connect(self._ao_mudar_plugins)
+        self.plugin_avisou.connect(self._ao_avisar_de_plugin)
+        self._sincronia: Sincronia | None = None
         self._ressincronizar = False
         self._parcial = ""
         self._perfil_da_resposta = ""  # rótulo da resposta que está chegando
@@ -963,7 +977,7 @@ class Janela(QWidget):
             self.painel_calendario.atualizar()  # as contas liberadas podem ter mudado
             self.painel_clima.atualizar()  # e a cidade
             self.painel_mapa.atualizar()
-            self.iniciar_mcp()  # servidores adicionados, removidos ou reclassificados
+            self.iniciar_integracoes()  # plugins e servidores ligados, desligados ou mudados
             self._ao_mudar_rede()
             self.entrada.setFocus()
 
@@ -975,27 +989,43 @@ class Janela(QWidget):
         saudacao = f"Olá! Eu sou o Orion. Para começar, experimente:\n{exemplos}"
         self.historico.adicionar("assistant", saudacao, enviar=False)
 
-    def iniciar_mcp(self) -> None:
-        """Conecta os servidores MCP ativos de AJUSTES; sem nenhum, não faz nada."""
+    def iniciar_integracoes(self) -> None:
+        """Liga os plugins e os servidores MCP de AJUSTES; sem nenhum, não faz nada."""
         if self._sincronia is not None:
             self._ressincronizar = True  # AJUSTES mudou no meio da leitura: refaz ao terminar
             return
         ajustes = configuracao.carregar()
-        if not any(s.ativo for s in ajustes.mcp_servidores) and not self.gerente.catalogo():
+        ha_algo = (
+            any(s.ativo for s in ajustes.mcp_servidores)
+            or ajustes.plugins_ativos
+            or self.plugins.ativos()
+            or self.gerente.catalogo()
+        )
+        if not ha_algo:
             return  # nada a abrir nem a fechar
-        self._sincronia = SincroniaMcp(self.gerente, self)
-        self._sincronia.pronta.connect(self._ao_sincronizar_mcp)
+        self._sincronia = Sincronia(self.plugins, self.gerente, self)
+        self._sincronia.pronta.connect(self._ao_sincronizar)
         self._sincronia.start()
 
     @Slot(list)
-    def _ao_sincronizar_mcp(self, avisos: list) -> None:
+    def _ao_sincronizar(self, avisos: list) -> None:
         self._sincronia.deleteLater()
         self._sincronia = None
         for aviso in avisos:
             self.notificacoes.adicionar("aviso", aviso, "ajustes")
         if self._ressincronizar:
             self._ressincronizar = False
-            self.iniciar_mcp()
+            self.iniciar_integracoes()
+
+    @Slot(object)
+    def _ao_mudar_plugins(self, ativos: dict) -> None:
+        """A cópia do config em memória não pode manter ligado o que o disco já desligou: o próximo
+        SALVAR, em AJUSTES ou no Desk, a gravaria de volta."""
+        self.config.plugins_ativos = dict(ativos)
+
+    @Slot(str)
+    def _ao_avisar_de_plugin(self, texto: str) -> None:
+        self.notificacoes.adicionar("aviso", texto, "ajustes")
 
     def abrir_desk_do_dia(self) -> None:
         """Primeira abertura do dia, com e-mail liberado: só o cartão, sem voz nem LLM."""
@@ -1499,6 +1529,7 @@ class Janela(QWidget):
             self._sincronia.requestInterruption()
             self._sincronia.wait()
         self.gerente.fechar()  # encerra os servidores MCP e os processos filhos deles
+        self.plugins.fechar()
         self.painel_clima.fechar()
         if self._desk is not None:
             self._desk.wait()  # a leitura do Outlook termina sozinha

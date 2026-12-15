@@ -35,8 +35,10 @@ Notas:
 - **Site de suporte:** Playwright; login no `keyring`; captcha e autenticação em dois fatores exigem ajuda do usuário. Se o sistema tiver API, preferir a API.
 - Ferramentas 1 a 3: [v1](01-ORION-v1.md#rf-04-ferramentas-da-v1-uma-por-vez-nesta-ordem); 4 a 6: [v2](02-ORION-v2.md#rf-04).
 
+<a id="rf-08"></a>
 ### RF-08 Distribuição
 - Build com PyInstaller (`--noconsole`), ícone próprio e ícone na bandeja do sistema.
+- Depende de RF-15 da [v2](02-ORION-v2.md#rf-15): um plugin poderá declarar ações no menu da bandeja, que só passa a existir aqui.
 - Atalho global para chamar o Orion (`Ctrl+Espaço`) e opção de iniciar com o Windows.
 - Instalador com Inno Setup (opcional); pasta única (`--onedir`) por padrão, por abrir mais rápido e dar menos alertas que `--onefile`.
 - Modelos de voz e de LLM local ficam em pasta separada, fora do `.exe`.

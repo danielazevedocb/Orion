@@ -35,6 +35,7 @@ IDIOMAS_DA_REUNIAO = ("pt", "en", "es", "auto")
 
 
 # Servidores MCP (RF-16): código que roda neste computador, só o usuário cadastra em AJUSTES.
+PLUGINS_MAXIMOS = 20
 SERVIDORES_MCP_MAXIMOS = 10
 ARGUMENTOS_MCP_MAXIMOS = 32
 TEXTO_MCP_MAXIMO = 500
@@ -102,6 +103,8 @@ class Config:
     cidade_longitude: float | None = None
     mcp_servidores: tuple[ServidorMcp, ...] = ()
     mcp_regras: dict[str, RegraMcp] = field(default_factory=dict)  # "servidor/ferramenta"
+    # Plugins ativos (RF-15): id → hash dos arquivos no momento em que o usuário ativou.
+    plugins_ativos: dict[str, str] = field(default_factory=dict)
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -224,6 +227,7 @@ def de_dados(dados: dict) -> Config:
         )
     config.mcp_servidores = _servidores_mcp(dados.get("mcp_servidores"))
     config.mcp_regras = _regras_mcp(dados.get("mcp_regras"), config.mcp_servidores)
+    config.plugins_ativos = _plugins_ativos(dados.get("plugins_ativos"))
     if isinstance(dados.get("contas_liberadas"), list):
         config.contas_liberadas = tuple(
             c.lower() for c in dados["contas_liberadas"] if isinstance(c, str) and "@" in c
@@ -249,6 +253,18 @@ def _servidores_mcp(bruto: object) -> tuple[ServidorMcp, ...]:
         ):
             servidores.append(ServidorMcp(nome, comando, tuple(argumentos), item["ativo"]))
     return tuple(servidores[:SERVIDORES_MCP_MAXIMOS])
+
+
+def _plugins_ativos(bruto: object) -> dict[str, str]:
+    ativos = {
+        i: h
+        for i, h in (bruto if isinstance(bruto, dict) else {}).items()
+        if isinstance(i, str)
+        and NOME_MCP.fullmatch(i)
+        and isinstance(h, str)
+        and _IMPRESSAO.fullmatch(h)
+    }
+    return dict(list(ativos.items())[:PLUGINS_MAXIMOS])
 
 
 def _regras_mcp(bruto: object, servidores: tuple[ServidorMcp, ...]) -> dict[str, RegraMcp]:
@@ -292,6 +308,7 @@ def para_dados(config: Config) -> dict:
         "cidade_longitude": config.cidade_longitude,
         "mcp_servidores": [asdict(s) for s in config.mcp_servidores],
         "mcp_regras": {chave: asdict(r) for chave, r in config.mcp_regras.items()},
+        "plugins_ativos": dict(config.plugins_ativos),
         "troca_automatica": config.troca_automatica,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,

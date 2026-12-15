@@ -28,7 +28,7 @@
 | RF-09 Memória | v1 (curto prazo) | v2 (longo prazo, vira RF-18) |
 | RF-10 Permissões · RF-11 Erros · RF-12 Custos · RF-13 Linha do tempo | v1 | — |
 | RF-14 Modos de execução | v1 (Comando, Agente) | v2 (Automático e sugestão do perfil Pesado) |
-| RF-15 Habilidades e plugins | v1 (habilidades) | v2 (plugins) |
+| RF-15 Habilidades e plugins | v1 (habilidades) | v2 (plugins) · v3 (ações de plugin na bandeja) |
 | RF-16 Cliente MCP · RF-17 Desk diário | v2 | — |
 | RF-18 Cérebro | v2 (básico) | v3 (agentes e servidor MCP) |
 | RF-19 Mapa de projetos | v3 | Futuro (zoom semântico) |
@@ -115,7 +115,7 @@ app/
 ├── skills/              # v1  habilidades que combinam ações e ferramentas
 ├── voice/               # v2  captura.py, stt.py, tts.py
 ├── mcp/                 # v2  cliente MCP e servidores configurados
-├── plugins/             # v2  complementos opcionais (hooks, ações na bandeja)
+├── plugins/             # v2  carregador de plugins (o código deles fica em %APPDATA%\Orion\plugins\); ações na bandeja: v3
 └── brain/               # v2  Cérebro: acervo, indexador, busca híbrida (SQLite, embeddings)
     ├── busca.py         # v2  busca híbrida (texto + significado + links)
     ├── grafo.py         # v3  nós, conexões, layout salvo e grupos do mapa de projetos
@@ -148,6 +148,7 @@ O programa fica separado dos dados do usuário: atualizar ou desinstalar o `.exe
 | **Configurações** | `%APPDATA%\Orion\` | `config.json` (perfis, URL, modelo), layout, permissões, listas permitidas | v1 | **Sem chaves**; entra no backup |
 | **Chaves e senhas** | Gerenciador de Credenciais do Windows (`keyring`) | Chave do LLM, login do suporte, token do GitHub | v1 | Criptografadas, ligadas ao usuário do Windows; **não** entram no backup |
 | **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | v1: `logs\` e `uso.json` (contagem de pedidos e tokens); o histórico fica só em memória. Depois: `cache\`, `memoria.db` (índice do Cérebro) e `modelos\` (voz e LLM local) | v1 | O índice e o cache podem ser reconstruídos; `modelos\` pode ir para outro disco |
+| **Plugins** | `%APPDATA%\Orion\plugins\` | Código Python do usuário, um `.py` ou uma pasta por plugin | v2 | Do usuário: **não é apagado** por "Apagar todos os meus dados" (só o bytecode em `%LOCALAPPDATA%\Orion\cache\plugins\`); não vai na exportação |
 | **Notas (Cérebro)** | `Documentos\Orion\Cerebro\` | Notas em Markdown, compatíveis com o Obsidian | v2 | **Fonte da verdade** do Cérebro; pasta configurável |
 | **Reuniões** | `Documentos\Orion\Reunioes\` | Transcrições e resumos | v2 | Áudio bruto apagado após a transcrição (configurável) |
 
@@ -264,3 +265,4 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-15 | Reuniões (fase 7): a transcrição roda depois da reunião, com o modelo de voz liberado da GPU antes do resumo; gravar exige clique no cartão de aviso em todos os modos; a opção **Confidencial** vem marcada por padrão e então só um perfil local resume; modelos de voz em `%LOCALAPPDATA%\Orion\modelos\` (disco `C:`); a ferramenta de arquivos não lê `Documentos\Orion\Reunioes\` |
 | 2026-12-15 | Localização do clima e do mapa: **cidade digitada em AJUSTES** (aba Aparência), sem GPS, IP nem localização do Windows. A busca e o tempo vêm da Open-Meteo (sem chave); só o nome digitado e as coordenadas da cidade escolhida saem do computador. As coordenadas nunca vêm do modelo. O mapa é **desenhado por código** (grade de meridianos e paralelos em ciano e a marca da cidade), sem tiles nem rede; não mostra costas nem ruas |
 | 2026-12-15 | Cliente MCP (RF-16): **sem o SDK oficial** (a 2.x traz uvicorn, starlette, opentelemetry e pyjwt, e as ferramentas do Orion são síncronas); cliente próprio em `app/mcp/`, **só stdio** por ora (HTTP fica para depois), handshake `2025-11-25` aceitando de `2024-11-05` em diante, só `tools/list` e `tools/call`. O servidor não herda o ambiente do Orion (lista fixa de variáveis, sem a chave do provedor), é preso a um Job Object e tem a árvore de processos morta ao fechar. Servidores só entram por AJUSTES, com a linha de comando inteira mostrada antes; **nunca vêm de arquivo importado** nem saem na exportação. Ferramenta nova entra como *Altera* e conteúdo externo; a decisão do usuário vale só para a definição (hash de nome, descrição e esquema) que ele viu. Até ser classificada, a ferramenta pergunta **em todos os modos, inclusive o Mínimo**, e não oferece "lembrar". O que o servidor devolve, erros inclusos, vai ao modelo dentro de `<conteudo_externo>` e nunca é gravado no log (só o tamanho, como os argumentos); nomes de ferramenta só com `[A-Za-z0-9_.-]` |
+| 2026-12-15 | Plugins (RF-15): **código Python dentro do Orion**, em `%APPDATA%\Orion\plugins\` (um `.py` ou pasta com `__init__.py`), sem isolamento: um plugin ativo tem o mesmo acesso que o Orion, inclusive à chave do provedor. Todos nascem desligados; a ativação (só em AJUSTES, com cartão e aviso) fica presa ao **hash dos arquivos** e, se o código mudar, o plugin volta a desligado. O plugin declara `PLUGIN` (nome, descrição, `api` = 1) e `HABILIDADE` no formato das habilidades internas, com o nível que declarar valendo; ações com prefixo `plugin_<id>__` e depois das do Orion na busca de comandos. Ganchos `antes` (observa e pode vetar, nunca alterar) e `depois` (só observa) valem para **todas** as ações, recebem argumentos e resultado já sem segredos e têm prazo de 5 s; `antes` com erro, prazo estourado ou resposta fora do combinado bloqueia a chamada e desativa o plugin. O cartão de ativação lê o código sem executá-lo (árvore sintática) e avisa que o plugin pode fazer outra coisa ao rodar. Ações na bandeja ficam para a v3, junto com a bandeja. O estado fica em `plugins_ativos` no `config.json`, que não é exportado nem importado |

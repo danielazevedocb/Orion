@@ -11,6 +11,7 @@ from app import config as configuracao
 from app.config import NOMES_DE_PERFIL, Config, erro_na_url, host
 from app.filtro import ocultar
 from app.permissoes import MODOS
+from app.plugins import pasta_do_cache
 from app.tools import abrir_app, arquivos
 from app.voice import captura
 
@@ -46,6 +47,7 @@ def exportar(config: Config, destino: Path) -> None:
     # Servidores MCP são programas deste computador: não viajam em arquivo de configuração.
     conteudo.pop("mcp_servidores", None)
     conteudo.pop("mcp_regras", None)
+    conteudo.pop("plugins_ativos", None)  # plugin é código: só o usuário o liga, neste computador
     try:
         configuracao.gravar_json(destino, conteudo)
     except OSError as erro:
@@ -113,6 +115,7 @@ def ler_exportacao(origem: Path) -> tuple[Config, list[str]]:
             voz_palavra_de_ativacao=False,
             mcp_servidores=atual.mcp_servidores,
             mcp_regras=atual.mcp_regras,
+            plugins_ativos=atual.plugins_ativos,
         ),
         recusadas,
     )
@@ -137,7 +140,7 @@ def resumir(novo: Config, recusadas: list[str]) -> str:
     programas = [f"{nome} ({caminho})" for nome, caminho in novo.programas_extras]
     linhas.append(f"Programas liberados: {', '.join(programas) or 'só os padrão'}")
     linhas.append(f"Contas de e-mail liberadas: {', '.join(novo.contas_liberadas) or 'nenhuma'}")
-    linhas.append("Servidores MCP: não são importados; os daqui continuam como estão")
+    linhas.append("Servidores MCP e plugins: não são importados; os daqui continuam como estão")
     if recusadas:
         linhas.append(f"Ignorados (não podem ser liberados aqui): {', '.join(recusadas)}")
     return "\n".join(linhas)
@@ -180,6 +183,9 @@ def apagar_tudo(config: Config) -> list[str]:
     except OSError:
         log.warning("falha ao apagar: áudio das reuniões", exc_info=True)
         falhas.append("áudio das reuniões")
+
+    # O bytecode dos plugins é cache; o código deles é do usuário e fica onde está.
+    shutil.rmtree(pasta_do_cache(), ignore_errors=True)
 
     # Só pastas que ficaram vazias; o que o usuário guardou nelas permanece.
     for pasta in (registros.pasta(), registros.pasta().parent, pasta_dos_ajustes):
