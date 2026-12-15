@@ -23,7 +23,7 @@ Registro completo: [índice, §10](../00-ORION-Indice.md#10-registro-de-decisõe
 
 ## Próximo passo
 
-v2, fase 6 (e-mails): leitura, rascunhos e envio implementados em 2026-12-15; falta o teste manual de um envio real. Fase 7 (reuniões): 7a (captura) implementada em 2026-12-15; faltam transcrição (7b) e resumo (7c). Confidencial por padrão e modelos em `C:`.
+v2, fase 6 (e-mails): leitura, rascunhos e envio implementados em 2026-12-15; falta o teste manual de um envio real. Fase 7 (reuniões): 7a (captura) e 7b (transcrição) implementadas em 2026-12-15; falta o resumo (7c). Na CPU a transcrição é lenta (3× o tempo real); na GPU, 21×. Confidencial por padrão e modelos em `C:`.
 
 ## Pendências
 

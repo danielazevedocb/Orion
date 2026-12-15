@@ -37,6 +37,7 @@ from app import config as configuracao
 from app import dados, registros, segredos, uso
 from app.config import (
     ESCALAS,
+    IDIOMAS_DA_REUNIAO,
     NOMES_DE_PERFIL,
     ORCAMENTO_MAXIMO,
     QUADROS,
@@ -50,6 +51,7 @@ from app.config import (
 from app.llm import testar_conexao, traduzir_erro
 from app.permissoes import MODOS, Modo
 from app.tools import ErroDeFerramenta, abrir_app, arquivos, outlook
+from app.voice import reuniao, stt
 
 log = logging.getLogger(__name__)
 
@@ -368,6 +370,18 @@ class BuscaDeContas(QThread):
             self.terminou.emit((), str(erro))
 
 
+class BaixaDoModelo(QThread):
+    terminou = Signal(str)  # mensagem de erro; vazia quando deu certo
+
+    def run(self) -> None:
+        try:
+            stt.baixar_modelo()
+        except stt.ErroDeVoz as erro:
+            self.terminou.emit(str(erro))
+        else:
+            self.terminou.emit("")
+
+
 class ListaDeContas(QWidget):
     """Contas de e-mail: só as marcadas podem ser lidas."""
 
@@ -426,6 +440,30 @@ class ListaDeContas(QWidget):
 
 
 class AbaSeguranca(QWidget):
+    def _mostrar_modelo(self) -> None:
+        baixado = stt.modelo_baixado()
+        self.botao_modelo.setVisible(not baixado)
+        texto = "baixado e pronto" if baixado else "ainda não baixado; a transcrição precisa dele"
+        self.estado_do_modelo.setText(f"Modelo de voz: {texto}. Fica em {stt.pasta_dos_modelos()}.")
+
+    def baixando(self) -> bool:
+        return self.baixa is not None and self.baixa.isRunning()
+
+    def _baixar_modelo(self) -> None:
+        self.botao_modelo.setEnabled(False)
+        self.estado_do_modelo.setText("Baixando o modelo de voz… isto leva alguns minutos.")
+        self.baixa = BaixaDoModelo(self)
+        self.baixa.terminou.connect(self._ao_baixar)
+        self.baixa.start()
+
+    @Slot(str)
+    def _ao_baixar(self, erro: str) -> None:
+        self.botao_modelo.setEnabled(True)
+        if erro:
+            self.estado_do_modelo.setText(f"✖ {erro}")
+        else:
+            self._mostrar_modelo()
+
     def __init__(self, config: Config) -> None:
         super().__init__()
         confirmacao = QGroupBox("Modo de confirmação")
@@ -463,6 +501,28 @@ class AbaSeguranca(QWidget):
                 "Vale na próxima gravação."
             )
         )
+        self.idioma_reuniao = QComboBox()
+        for codigo in IDIOMAS_DA_REUNIAO:
+            self.idioma_reuniao.addItem(stt.IDIOMAS[codigo], codigo)
+        self.idioma_reuniao.setCurrentIndex(IDIOMAS_DA_REUNIAO.index(config.reuniao_idioma))
+        formulario_r.addRow("Idioma da reunião", self.idioma_reuniao)
+        self.manter_audio = QCheckBox("Guardar o áudio depois de transcrever")
+        self.manter_audio.setChecked(config.reuniao_manter_audio)
+        formulario_r.addRow(self.manter_audio)
+        formulario_r.addRow(
+            _apoio(
+                "Sem isto, o áudio é apagado assim que a ata fica pronta. A ata vai para "
+                f"{reuniao.pasta_das_atas()}, onde o Orion não lê."
+            )
+        )
+        self.baixa: BaixaDoModelo | None = None
+        self.botao_modelo = QPushButton(f"BAIXAR O MODELO DE VOZ ({stt.TAMANHO_DO_MODELO})")
+        self.botao_modelo.setAutoDefault(False)
+        self.botao_modelo.clicked.connect(self._baixar_modelo)
+        self.estado_do_modelo = _apoio("")
+        formulario_r.addRow(self.botao_modelo)
+        formulario_r.addRow(self.estado_do_modelo)
+        self._mostrar_modelo()
 
         logs = QGroupBox("Logs")
         formulario = QFormLayout(logs)
@@ -710,6 +770,8 @@ class Configuracoes(QDialog):
             programas_extras=self.seguranca.programas.liberados(),
             contas_liberadas=self.seguranca.contas.liberadas(),
             reuniao_duracao_maxima_min=self.seguranca.duracao_reuniao.value(),
+            reuniao_idioma=self.seguranca.idioma_reuniao.currentData(),
+            reuniao_manter_audio=self.seguranca.manter_audio.isChecked(),
             troca_automatica=self.troca.isChecked(),
             orcamento_mensal=self.uso.limite.value(),
             bloquear_no_orcamento=self.uso.bloquear.isChecked(),
@@ -781,19 +843,27 @@ class Configuracoes(QDialog):
         )
 
     def _pedir_exclusao(self) -> None:
+        if self.seguranca.baixando():
+            self.estado.setText("Espere o download do modelo de voz terminar.")
+            return
         if _confirmar(
             self,
             "Apagar todos os meus dados",
             "Apagar todos os meus dados e fechar o Orion? Não dá para desfazer.",
-            "Serão apagados: configurações, chaves salvas, logs, contagem de uso e a conversa.\n"
-            f"Continuam no computador: os arquivos em {arquivos.raiz()} e nas outras pastas, "
-            "arquivos que você exportou e o arquivo .env, se existir.",
+            "Serão apagados: configurações, chaves salvas, logs, contagem de uso, a conversa e o "
+            "áudio das gravações.\n"
+            f"Continuam no computador: os arquivos em {arquivos.raiz()} (inclusive as atas de "
+            "reunião) e nas outras pastas, o modelo de voz, arquivos que você exportou e o "
+            "arquivo .env, se existir.",
             "Apagar tudo",
         ):
             self.apagar_tudo()
 
     def apagar_tudo(self) -> None:
         # Arquivo aberto não se apaga no Windows: a gravação em curso termina antes.
+        processador = getattr(self.parent(), "processador", None)
+        if processador is not None:
+            processador.fechar()  # nada de transcrição nova lendo o áudio que vai ser apagado
         gravador = getattr(self.parent(), "gravador", None)
         if gravador is not None:
             gravador.parar()
@@ -807,6 +877,10 @@ class Configuracoes(QDialog):
         self.accept()
 
     def done(self, resultado: int) -> None:
+        if self.seguranca.baixando():
+            # O download dura minutos e não se interrompe: esperar aqui congelaria o Orion.
+            self.estado.setText("Baixando o modelo de voz… espere terminar para fechar.")
+            return
         for campos in self.campos.values():
             if campos.teste is not None:
                 campos.teste.wait()  # limitado pelo timeout do teste

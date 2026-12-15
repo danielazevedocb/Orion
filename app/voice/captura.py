@@ -176,7 +176,9 @@ class Gravador:
         backend: Backend | None = None,
         relogio: Callable[[], float] = time.monotonic,
         agora: Callable[[], datetime] = datetime.now,
+        ao_terminar: Callable[["Gravacao"], None] | None = None,
     ) -> None:
+        self._ao_terminar = ao_terminar
         self._backend = backend
         self._relogio = relogio
         self._agora = agora
@@ -427,6 +429,11 @@ class Gravador:
             self._aviso = motivo
         self._ativa = False
         log.info("gravação parada (%s) após %s", motivo, formatar(duracao))
+        if self._ao_terminar is not None:
+            try:
+                self._ao_terminar(self._ultima)
+            except Exception:
+                log.exception("falha ao avisar o fim da gravação")
 
     def _escrever_meta(self, final: tuple[float, str] | None) -> None:
         meta = {

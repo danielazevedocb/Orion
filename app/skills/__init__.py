@@ -42,6 +42,7 @@ class Contexto:
         self.rascunhos_salvos = 0  # só cresce: um número enviado não volta a ser usado
         self.escolhas: dict[str, bool] = {}  # ação → opção marcada no cartão de confirmação
         self.gravador = None  # a janela coloca o gravador de reuniões aqui
+        self.processador = None  # e o que transcreve as gravações
         self.aprovados: dict[str, str] = {}  # rascunho → impressão do que o usuário viu
         self.modo = modo
         self.lembradas: set[str] = set()  # nomes de ações; nunca vai para o disco

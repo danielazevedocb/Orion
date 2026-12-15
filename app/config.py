@@ -29,6 +29,7 @@ ORCAMENTO_MAXIMO = 2_000_000_000  # tokens por mês; cabe no campo numérico da 
 CONTAS_MAXIMAS = 20  # de e-mail
 REUNIAO_MINUTOS = (10, 480)  # limite de duração de uma gravação
 REUNIAO_PADRAO_MIN = 180
+IDIOMAS_DA_REUNIAO = ("pt", "en", "es", "auto")
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,8 @@ class Config:
     bloquear_no_orcamento: bool = False
     contas_liberadas: tuple[str, ...] = ()  # e-mail; nenhuma até o usuário marcar
     reuniao_duracao_maxima_min: int = REUNIAO_PADRAO_MIN  # a gravação para sozinha ao chegar
+    reuniao_idioma: str = "pt"
+    reuniao_manter_audio: bool = False  # o áudio bruto some depois de transcrito
 
     @property
     def perfil_ativo(self) -> Perfil:
@@ -151,6 +154,10 @@ def de_dados(dados: dict) -> Config:
     minutos = dados.get("reuniao_duracao_maxima_min")
     if type(minutos) is int and REUNIAO_MINUTOS[0] <= minutos <= REUNIAO_MINUTOS[1]:
         config.reuniao_duracao_maxima_min = minutos
+    if dados.get("reuniao_idioma") in IDIOMAS_DA_REUNIAO:
+        config.reuniao_idioma = dados["reuniao_idioma"]
+    if type(dados.get("reuniao_manter_audio")) is bool:
+        config.reuniao_manter_audio = dados["reuniao_manter_audio"]
     if isinstance(dados.get("contas_liberadas"), list):
         config.contas_liberadas = tuple(
             c.lower() for c in dados["contas_liberadas"] if isinstance(c, str) and "@" in c
@@ -171,6 +178,8 @@ def para_dados(config: Config) -> dict:
         "programas_extras": dict(config.programas_extras),
         "contas_liberadas": list(config.contas_liberadas),
         "reuniao_duracao_maxima_min": config.reuniao_duracao_maxima_min,
+        "reuniao_idioma": config.reuniao_idioma,
+        "reuniao_manter_audio": config.reuniao_manter_audio,
         "troca_automatica": config.troca_automatica,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,

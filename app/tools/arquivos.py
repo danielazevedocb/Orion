@@ -43,6 +43,11 @@ def _protegidas() -> list[Path]:
     return [pasta.resolve() for pasta in [*pastas, Path.home() / "AppData"]]
 
 
+def _das_reunioes(destino: Path) -> bool:
+    """As atas de reunião têm dados de terceiros: o modelo não as lê, nem na nuvem nem aqui."""
+    return destino.is_relative_to((raiz() / "Reunioes").resolve())
+
+
 def _oculto(partes: tuple[str, ...]) -> bool:
     return any(parte.startswith(".") for parte in partes)
 
@@ -93,6 +98,8 @@ def resolver(caminho: str) -> Path:
     principal = raiz().resolve()
     # resolve() segue atalhos, junções e nomes curtos antes de comparar.
     destino = Path(pedido).resolve() if absoluto else (principal / pedido).resolve()
+    if _das_reunioes(destino):
+        raise ErroDeFerramenta("As atas de reunião ficam fora do meu alcance. Abra-as você mesmo.")
     if destino.is_relative_to(principal):
         return destino
     for base in extras() if absoluto else ():
@@ -110,7 +117,11 @@ def listar(pasta: str = "") -> str:
         raise ErroDeFerramenta("Essa pasta não existe.")
     na_principal = destino.is_relative_to(raiz().resolve())
     itens = sorted(
-        (p for p in destino.iterdir() if na_principal or not p.name.startswith(".")),
+        (
+            p
+            for p in destino.iterdir()
+            if (na_principal or not p.name.startswith(".")) and not _das_reunioes(p.resolve())
+        ),
         key=lambda p: (not p.is_dir(), p.name.lower()),
     )
     nomes = [f"{item.name}\\" if item.is_dir() else item.name for item in itens[:LIMITE_DE_ITENS]]

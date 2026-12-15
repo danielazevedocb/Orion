@@ -20,7 +20,7 @@ _LARGURA_DO_TEXTO = 80
 _NIVEL = Qt.ItemDataRole.UserRole
 _ACAO = Qt.ItemDataRole.UserRole + 1
 # ação que um item oferece: o texto que a anuncia
-ACOES = {"ajustes": "abrir AJUSTES"}
+ACOES = {"ajustes": "abrir AJUSTES", "reunioes": "abrir a pasta das atas"}
 
 
 class Notificacoes(PainelVidro):

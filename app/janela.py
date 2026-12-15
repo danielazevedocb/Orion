@@ -18,10 +18,19 @@ from PySide6.QtCore import (
     Qt,
     QThread,
     QTimer,
+    QUrl,
     Signal,
     Slot,
 )
-from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QPainter, QRadialGradient, QShortcut
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QKeyEvent,
+    QKeySequence,
+    QPainter,
+    QRadialGradient,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -72,7 +81,7 @@ from app.permissoes import Pergunta
 from app.segredos import obter_chave
 from app.skills import Contexto, Registro, resumir_argumentos
 from app.tools import arquivos
-from app.voice import captura
+from app.voice import captura, reuniao
 
 log = logging.getLogger(__name__)
 
@@ -206,8 +215,12 @@ class Janela(QWidget):
         self._resposta_sem_internet = False  # um modelo local respondeu no lugar do provedor
         self.config = configuracao.carregar()
         self.contexto = Contexto(self.config.modo_confirmacao)
-        self.gravador = captura.Gravador()
+        self.processador = reuniao.Processador()
+        # Ao parar, por qualquer motivo, a transcrição começa sozinha.
+        self.gravador = captura.Gravador(ao_terminar=lambda g: self.processador.enfileirar(g.pasta))
         self.contexto.gravador = self.gravador
+        self.contexto.processador = self.processador
+        self._transcrevendo = False
         self._gravando = False
 
         self._entrou = False  # a entrada dos painéis roda uma vez
@@ -316,6 +329,9 @@ class Janela(QWidget):
         self.selo_gravacao.setToolTip("Parar a gravação e guardar o áudio")
         self.selo_gravacao.clicked.connect(self.parar_gravacao)
         self.selo_gravacao.hide()
+        self.selo_transcricao = QLabel()
+        self.selo_transcricao.setObjectName("status")
+        self.selo_transcricao.hide()
         self.relogio_de_gravacao = QTimer(self)
         self.relogio_de_gravacao.timeout.connect(self._atualizar_gravacao)
         self.relogio_de_gravacao.start(500)
@@ -351,6 +367,7 @@ class Janela(QWidget):
         linha.addWidget(self.tentar)
         linha.addSpacing(8)
         linha.addWidget(self.selo_gravacao)
+        linha.addWidget(self.selo_transcricao)
         linha.addStretch()
         linha.addWidget(self.modo_comando)
         linha.addWidget(self.modo_agente)
@@ -615,6 +632,10 @@ class Janela(QWidget):
     def _acionar_notificacao(self, acao: str) -> None:
         if acao == "ajustes":
             self.abrir_ajustes()
+        elif acao == "reunioes":
+            pasta = reuniao.pasta_das_atas()
+            pasta.mkdir(parents=True, exist_ok=True)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(pasta)))
 
     def _ocupar(self, ocupado: bool) -> None:
         perfis = self.botoes_de_perfil.values()
@@ -954,6 +975,7 @@ class Janela(QWidget):
     }
 
     def _atualizar_gravacao(self) -> None:
+        self._atualizar_transcricao()
         estado = self.gravador.estado()
         if estado.ativa:
             # Na janela mais estreita o cabeçalho não comporta o texto inteiro.
@@ -974,6 +996,29 @@ class Janela(QWidget):
             self.gravador.reconhecer()
             texto = self.MOTIVOS_DA_PARADA.get(estado.parada_sozinha, "Gravação parada.")
             self.notificacoes.adicionar("aviso", texto)
+
+    def _atualizar_transcricao(self) -> None:
+        estado = self.processador.estado()
+        em_curso = estado.fase != "ocioso"
+        if em_curso:
+            cheio = self.width() >= SELO_COMPLETO_A_PARTIR_DE
+            progresso = f"{int(estado.progresso * 100)}%" if estado.fase == "transcrevendo" else ""
+            if estado.fase == "preparando":
+                texto = "PREPARANDO A TRANSCRIÇÃO" if cheio else "ATA…"
+            else:
+                texto = f"TRANSCREVENDO {progresso}" if cheio else f"ATA {progresso}"
+            self.selo_transcricao.setText(texto)
+            self.selo_transcricao.setToolTip("Transcrevendo a reunião gravada, em segundo plano")
+        # Offline e gravando numa janela estreita: o aviso do modelo cede o lugar. O progresso
+        # continua nas Notificações quando a ata fica pronta.
+        aperto = self.width() < SELO_COMPLETO_A_PARTIR_DE and not self.tentar.isHidden()
+        self.selo_transcricao.setVisible(em_curso and not aperto)
+        if estado.resultado == "pronta":
+            self.notificacoes.adicionar("ok", f"Ata pronta: {estado.ata.name}", "reunioes")
+        elif estado.resultado == "erro":
+            self.notificacoes.adicionar("erro", f"Transcrição: {estado.mensagem} Áudio guardado.")
+        if estado.resultado:
+            self.processador.reconhecer()
 
     def parar_gravacao(self) -> None:
         gravacao = self.gravador.parar()
@@ -1156,6 +1201,10 @@ class Janela(QWidget):
             self._pedido.wait()  # limitado pelo timeout do cliente HTTP
         if self._sondagem is not None:
             self._sondagem.wait()  # limitado pelo timeout do teste
+        # Primeiro o processador: parar a gravação abaixo não pode disparar uma transcrição.
+        if self.processador.estado().fase != "ocioso":
+            self.hide()  # carregar o modelo não se interrompe; a espera não precisa aparecer
+        self.processador.fechar()  # o que falta transcrever fica para "transcrever reunião"
         # Depois do pedido: uma gravação iniciada por ele agora já está de pé e também é guardada.
         if self.gravador.parar() is not None:
             log.info("janela fechada durante a gravação; áudio guardado")

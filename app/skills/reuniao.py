@@ -69,8 +69,24 @@ def _parar(args: dict, contexto: Contexto) -> tuple[bool, str]:
     # Só o nome da pasta: o caminho completo traz o nome de usuário do Windows.
     return True, (
         f"Gravação parada: {captura.formatar(gravacao.duracao)}, guardada em "
-        f"'{gravacao.pasta.name}'. A transcrição e o resumo ainda não estão disponíveis."
+        f"'{gravacao.pasta.name}'. A transcrição começa sozinha, em segundo plano; o aviso "
+        "aparece em Notificações quando a ata estiver pronta."
     )
+
+
+def _transcrever(args: dict, contexto: Contexto) -> tuple[bool, str]:
+    """Para gravações que ficaram sem ata: o Orion foi fechado ou o modelo faltava."""
+    processador = contexto.processador
+    if processador is None:
+        raise ErroDeFerramenta("A transcrição não está disponível aqui.")
+    if contexto.gravador is not None and contexto.gravador.ativa:
+        raise ErroDeFerramenta("Há uma gravação em andamento. Pare-a antes.")
+    fila = processador.pendentes()
+    if not fila:
+        raise ErroDeFerramenta("Não há gravação esperando transcrição.")
+    processador.enfileirar(fila[-1])
+    resto = f" Ainda há {len(fila) - 1} mais antiga(s) sem transcrever." if len(fila) > 1 else ""
+    return True, f"Transcrevendo a gravação mais recente, em segundo plano.{resto}"
 
 
 _COMECAR = r"(?:começa|começar|comece|inicia|iniciar|inicie)"
@@ -78,7 +94,7 @@ _PARAR = r"(?:para|parar|pare|encerra|encerrar|encerre)"
 
 HABILIDADE = Habilidade(
     "Reuniões",
-    "Gravar o áudio de uma reunião",
+    "Gravar e transcrever o áudio de uma reunião",
     (
         Acao(
             nome="iniciar_gravacao",
@@ -112,6 +128,20 @@ HABILIDADE = Habilidade(
                 ),
             ),
             ordem=51,
+        ),
+        Acao(
+            nome="transcrever_reuniao",
+            descricao="Transcreve a gravação de reunião mais recente que ficou sem transcrição. "
+            "Acontece sozinho ao parar; use só se o usuário pedir.",
+            nivel=Nivel.LEITURA,  # tudo local: nada sai do computador
+            executar=_transcrever,
+            comandos=(
+                re.compile(
+                    r"(?:transcreve|transcrever|transcreva)\s+(?:a\s+)?(?:reuni[ãa]o|grava[çc][ãa]o)$",
+                    re.IGNORECASE,
+                ),
+            ),
+            ordem=52,
         ),
     ),
 )

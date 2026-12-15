@@ -117,6 +117,7 @@ PEDIDOS = [
     Caso("pode enviar o rascunho 1", "enviar_email", {"numero": "1"}),
     Caso("começa a gravar a reunião", "iniciar_gravacao"),
     Caso("pode parar a gravação", "parar_gravacao"),
+    Caso("transcreve a gravação que ficou pendente", "transcrever_reuniao"),
     Caso("como faço para gravar uma reunião no Teams?"),
     Caso(
         "responda o e-mail 1 confirmando a reunião",
