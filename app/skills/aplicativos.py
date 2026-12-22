@@ -3,7 +3,7 @@
 import re
 
 from app.skills import Acao, Habilidade, Nivel
-from app.tools.abrir_app import APLICATIVOS, abrir_app, nomes
+from app.tools.abrir_app import APLICATIVOS, abrir_app, nomes, resolver_nome
 
 
 def _parametros() -> dict[str, dict]:
@@ -26,6 +26,7 @@ HABILIDADE = Habilidade(
             exemplo="abrir calculadora",
             ordem=10,
             parametros_atuais=_parametros,
+            direto=lambda args: resolver_nome(args["nome"]) is not None,
         ),
     ),
 )

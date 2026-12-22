@@ -22,6 +22,9 @@ log = logging.getLogger(__name__)
 
 LIMITE_PASSOS = 6
 LIMITE_DE_FALHAS = 3
+SEM_RESPOSTA = "O modelo não respondeu."
+PAROU_NAS_FALHAS = "Parei depois de "
+PAROU_NOS_PASSOS = "Parei: o pedido passou do limite de passos."
 TEMPO_DE_CONEXAO = 4.0  # sem rede, o aviso precisa aparecer em até 5 s (RF-11)
 ESPERAS = (1, 2)  # segundos antes de cada nova tentativa, em ordem crescente
 
@@ -87,6 +90,11 @@ def tipo_de_erro(erro: Exception) -> str:
         # Demora na resposta não é falta de rede: só a falha ao conectar é.
         return "offline" if type(erro.__cause__).__name__ == "ConnectTimeout" else ""
     return "offline" if isinstance(erro, openai.APIConnectionError) else ""
+
+
+def desistiu(resposta: str) -> bool:
+    """O loop terminou sem uma resposta do modelo."""
+    return resposta in (SEM_RESPOSTA, PAROU_NOS_PASSOS) or resposta.startswith(PAROU_NAS_FALHAS)
 
 
 def provedor_fora(erro: Exception) -> bool:
@@ -397,7 +405,7 @@ def conversar(
 
         # Um perfil sem ferramentas nunca executa uma chamada, mesmo que o modelo a invente.
         if not chamadas or not ferramentas:
-            return texto.strip() or "O modelo não respondeu."
+            return texto.strip() or SEM_RESPOSTA
 
         for indice, chamada in chamadas.items():
             chamada["id"] = chamada["id"] or f"chamada_{indice}"
@@ -430,6 +438,6 @@ def conversar(
             falhas += not ok
             mensagens.append({"role": "tool", "tool_call_id": chamada["id"], "content": resultado})
         if falhas >= LIMITE_DE_FALHAS:
-            return f"Parei depois de {falhas} falhas. Último resultado: {resultado}"
+            return f"{PAROU_NAS_FALHAS}{falhas} falhas. Último resultado: {resultado}"
 
-    return "Parei: o pedido passou do limite de passos."
+    return PAROU_NOS_PASSOS

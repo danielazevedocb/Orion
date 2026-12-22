@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import config as configuracao
-from app import desk, rede, tema, uso
+from app import desk, modos, rede, tema, uso
 from app.avisos import Cartao
 from app.cabeca import Cabeca
 from app.config import NOMES_DE_PERFIL, Perfil, eh_local, host
@@ -63,6 +63,7 @@ from app.llm import (
     UrlInvalida,
     conversar,
     criar_cliente,
+    desistiu,
     provedor_fora,
     resumir_conversa,
     tempo_de_espera,
@@ -84,10 +85,10 @@ from app.painel_calendario import PainelCalendario
 from app.painel_cerebro import PainelCerebro
 from app.painel_clima import PainelClima
 from app.painel_mapa import PainelMapa
-from app.permissoes import Pergunta
+from app.permissoes import Nivel, Pergunta
 from app.plugins.gerente import GerentePlugins
 from app.segredos import obter_chave
-from app.skills import Contexto, Registro, resumir_argumentos
+from app.skills import SEM_AUTORIZACAO, Contexto, Registro, resumir_argumentos
 from app.tools import arquivos
 from app.voice import captura, reuniao, stt, tts
 from app.voice.ditado import Ditado
@@ -268,6 +269,12 @@ class Janela(QWidget):
         self._achados: Achados = set()
         self._ferramenta = ""
         self._falha_avisada = False
+        self._perfil_do_pedido: Perfil | None = None  # None: o ativo
+        self._pedido_a_repetir = ""  # o texto que o cartão do Pesado oferece refazer
+        self._repetido = False  # o usuário mandou o mesmo pedido outra vez
+        self._ferramenta_falhou = False  # a última ferramenta deu erro
+        self._barrado = False  # o usuário recusou ou a pasta não está liberada
+        self._alterou = False  # uma ferramenta já mudou algo neste pedido
         self._estado = "ocioso"
         self.offline = False
         self._sondagem: rede.Sondagem | None = None
@@ -364,7 +371,7 @@ class Janela(QWidget):
         cabecalho.setObjectName("cabecalho")
         cabecalho.setFixedHeight(44)
 
-        logo = QLabel("O.R.I.O.N.")
+        logo = self.logo = QLabel("O.R.I.O.N.")
         logo.setObjectName("logo")
         logo.setGraphicsEffect(brilho(alfa=110, raio=16))
 
@@ -384,8 +391,10 @@ class Janela(QWidget):
         self.modo_comando.setToolTip("Só comandos diretos, sem IA. Exemplo: abrir calculadora")
         self.modo_agente = QPushButton("AGENTE")
         self.modo_agente.setToolTip("A IA entende o pedido e usa as ferramentas")
+        self.modo_auto = QPushButton("AUTO")
+        self.modo_auto.setToolTip("Comando conhecido roda direto; o resto vai para a IA")
         self.modos = QButtonGroup(self)
-        for botao in (self.modo_comando, self.modo_agente):
+        for botao in (self.modo_comando, self.modo_agente, self.modo_auto):
             botao.setCheckable(True)
             botao.setAccessibleName(f"Modo {botao.text().lower()}")
             self.modos.addButton(botao)
@@ -448,6 +457,7 @@ class Janela(QWidget):
         linha.addStretch()
         linha.addWidget(self.modo_comando)
         linha.addWidget(self.modo_agente)
+        linha.addWidget(self.modo_auto)
         linha.addSpacing(16)
         for botao in self.botoes_de_perfil.values():
             linha.addWidget(botao)
@@ -480,9 +490,12 @@ class Janela(QWidget):
         self.cartao_de_limite.acionado.connect(self._trocar_de_perfil)
         self.cartao_de_permissao = Cartao()
         self.cartao_de_permissao.acionado.connect(self.liberar_pasta)
+        self.cartao_do_pesado = Cartao()
+        self.cartao_do_pesado.acionado.connect(self.repetir_com_o_pesado)
         centro.addWidget(self.cabeca, stretch=1)
         centro.addWidget(self.cartao_de_limite)
         centro.addWidget(self.cartao_de_permissao)
+        centro.addWidget(self.cartao_do_pesado)
         self.cartao_do_desk = CartaoDesk()
         self.cartao_do_desk.ler.connect(self._ler_o_desk)
         centro.addWidget(self.cartao_do_desk)
@@ -535,6 +548,8 @@ class Janela(QWidget):
 
     def resizeEvent(self, evento) -> None:  # noqa: N802
         super().resizeEvent(evento)
+        # Estreita, os botões e o estado não cabem com o logotipo; o nome continua no título.
+        self.logo.setVisible(self.width() >= SELO_COMPLETO_A_PARTIR_DE)
         self._mostrar_direita()
 
     def _mostrar_direita(self) -> None:
@@ -731,9 +746,9 @@ class Janela(QWidget):
 
     def _ocupar(self, ocupado: bool) -> None:
         perfis = self.botoes_de_perfil.values()
-        cartoes = (self.cartao_de_limite.botao, self.cartao_de_permissao.botao)
-        controles = (self.botao, self.modo_comando, self.modo_agente, self.ajustes)
-        for widget in (*controles, *perfis, *cartoes):
+        cartoes = (self.cartao_de_limite, self.cartao_de_permissao, self.cartao_do_pesado)
+        controles = (self.botao, *self.modos.buttons(), self.ajustes)
+        for widget in (*controles, *perfis, *(cartao.botao for cartao in cartoes)):
             widget.setEnabled(not ocupado)
         self.historico.bloquear(ocupado)
 
@@ -744,6 +759,8 @@ class Janela(QWidget):
         self.entrada.clear()
         self._cortar_fala()
         self._falou_em_fluxo = False
+        self.cartao_do_pesado.hide()
+        self._repetido = self._repetiu(texto)
         self.historico.adicionar("user", texto)
         self._mostrar_exemplo()
 
@@ -754,16 +771,83 @@ class Janela(QWidget):
             return
 
         self.contexto.permitir_urls_do_texto(texto)
+        self._limpar_avisos_do_pedido()
+        if self.modo_comando.isChecked():
+            self._executar_comando(texto, self.registro.interpretar(texto))
+        elif self.modo_auto.isChecked() and (comando := modos.comando_direto(self.registro, texto)):
+            self._executar_comando(texto, comando)
+        else:
+            self._perguntar_ao_modelo(self.config.perfil_ativo)
+
+    def _limpar_avisos_do_pedido(self) -> None:
         self.linha_do_tempo.limpar()
         self._achados = set()
         self.selo.hide()
         self._esconder_limite()
         self.cartao_de_permissao.hide()
+        self.cartao_do_pesado.hide()
         self.contexto.sem_permissao = False
-        if self.modo_comando.isChecked():
-            self._executar_comando(texto)
+
+    def _ultimo_pedido(self) -> dict | None:
+        return next((m for m in reversed(self.historico.mensagens) if m["role"] == "user"), None)
+
+    def _repetiu(self, texto: str) -> bool:
+        """Compara com o pedido anterior; um cancelado ou fora do contexto não conta."""
+        anterior = self._ultimo_pedido()
+        return (
+            anterior is not None
+            and anterior["enviar"]
+            and modos.mesmo_pedido(texto, anterior["content"])
+        )
+
+    def _pesado_disponivel(self) -> bool:
+        rapido, pesado = self.config.perfis["rapido"], self.config.perfis["pesado"]
+        return (
+            (rapido.url, rapido.modelo) != (pesado.url, pesado.modelo)
+            and (eh_local(pesado.url) or bool(obter_chave(pesado)[0]))
+            and not self._sem_orcamento(pesado)
+        )
+
+    def _sugerir_pesado(self, falhou: bool) -> None:
+        """Só pergunta: nada vai ao Pesado sem o clique, e o perfil ativo não muda (RF-14)."""
+        pedido = self._ultimo_pedido()
+        if (
+            not self.config.sugerir_pesado
+            or self._perfil_da_resposta != "rapido"
+            or pedido is None
+            or not self._pesado_disponivel()
+        ):
+            return
+        if (falhou or self._ferramenta_falhou) and not self._barrado:
+            motivo = "O perfil Rápido não deu conta deste pedido."
+        elif self._repetido:
+            motivo = "Você repetiu o pedido."
+        elif modos.parece_complexo(pedido["content"]):
+            motivo = "Este pedido parece complexo."
         else:
-            self._perguntar_ao_modelo()
+            return
+        aviso = " O que já foi feito pode se repetir." if self._alterou else ""
+        self._pedido_a_repetir = pedido["content"]
+        self.cartao_do_pesado.mostrar(
+            f"{motivo} Quer repetir com o Pesado?{aviso}", "REPETIR COM O PESADO"
+        )
+
+    def repetir_com_o_pesado(self) -> None:
+        """Refaz só este pedido, no lugar da resposta anterior."""
+        if self._pedido is not None:
+            return
+        self.cartao_do_pesado.hide()
+        pedido = self._ultimo_pedido()
+        # O histórico é editável: o pedido oferecido pode não existir mais.
+        if pedido is None or pedido["content"] != self._pedido_a_repetir:
+            self.notificacoes.adicionar("aviso", "O pedido mudou no histórico. Envie de novo.")
+            return
+        self._cortar_fala()
+        self._falou_em_fluxo = False
+        self._repetido = False
+        self.historico.tirar_ultima_resposta()
+        self._limpar_avisos_do_pedido()
+        self._perguntar_ao_modelo(self.config.perfis["pesado"])
 
     def _sem_orcamento(self, perfil: Perfil) -> bool:
         """Só com o bloqueio ligado; um modelo neste computador não gasta orçamento."""
@@ -772,9 +856,9 @@ class Janela(QWidget):
             return False
         return uso.nivel(uso.gasto_do_mes(), limite) == 2
 
-    def _perguntar_ao_modelo(self) -> None:
-        if self._sem_orcamento(self.config.perfil_ativo):
-            self.historico.mensagens[-1]["enviar"] = False
+    def _perguntar_ao_modelo(self, perfil: Perfil) -> None:
+        if self._sem_orcamento(perfil):
+            self._tirar_do_contexto()
             texto = (
                 "Orçamento de tokens do mês esgotado. Ajuste em AJUSTES, aba Uso, "
                 "ou use o modo COMANDO."
@@ -782,14 +866,15 @@ class Janela(QWidget):
             self.notificacoes.adicionar("erro", texto, "ajustes")
             self._concluir(texto, "erro", False)
             return
-        historico, perfil = self.historico.para_llm(), self.config.perfil_ativo
+        historico = self.historico.para_llm()
         antigas, resumo = self.historico.a_resumir(), self.historico.resumo
         recentes = self.historico.depois_de(antigas)
         perfis = tuple(self.config.perfis.values())
-        outro = self.config.perfis[self._outro_perfil()]
+        outro = next(p for p in perfis if p.nome != perfil.nome)
         # Dois perfis iguais falhariam juntos.
         trocar = (
             self.config.troca_automatica
+            and perfil is self.config.perfil_ativo  # repetir com o Pesado não volta ao Rápido
             and (outro.url, outro.modelo) != (perfil.url, perfil.modelo)
             and not self._sem_orcamento(outro)
         )
@@ -877,7 +962,7 @@ class Janela(QWidget):
                 return True, perguntar(reserva, outro)
 
         self.linha_do_tempo.adicionar("resumindo a conversa" if antigas else "pensando")
-        self._iniciar(Pedido(tarefa, self))
+        self._iniciar(Pedido(tarefa, self), perfil)
 
     def cancelar_ou_fechar(self) -> None:
         """Esc: cancela o pedido ao modelo; sem um para cancelar, fecha o histórico.
@@ -916,13 +1001,23 @@ class Janela(QWidget):
                 turno["enviar"] = False
                 break
 
-    def _iniciar(self, pedido: Pedido) -> None:
+    def _url_do_pedido(self) -> str:
+        return (self._perfil_do_pedido or self.config.perfil_ativo).url
+
+    def _iniciar(self, pedido: Pedido, perfil: Perfil | None = None) -> None:
         self._definir_estado("pensando")
         self._parcial = ""
         self._falha_avisada = False
         self._executou = False
-        self._resposta_sem_internet = False
-        self._perfil_da_resposta = "" if pedido.comando else self.config.ativo
+        self._ferramenta_falhou = self._barrado = self._alterou = False
+        self._perfil_do_pedido = perfil
+        # Um modelo local respondendo não prova que a internet do perfil ativo voltou.
+        self._resposta_sem_internet = (
+            self.offline
+            and eh_local(self._url_do_pedido())
+            and not eh_local(self.config.perfil_ativo.url)
+        )
+        self._perfil_da_resposta = perfil.nome if perfil else ""
         self._pedido = pedido
         self._ocupar(True)
         pedido.recebeu.connect(self._ao_receber)
@@ -945,6 +1040,7 @@ class Janela(QWidget):
             return
         self.config.ativo = nome
         self.botoes_de_perfil[nome].setChecked(True)
+        self.cartao_do_pesado.hide()
         try:
             configuracao.salvar(self.config)
         except OSError:
@@ -1060,8 +1156,7 @@ class Janela(QWidget):
             "ok", "Configurações importadas. Confira as chaves na aba LLM.", "ajustes"
         )
 
-    def _executar_comando(self, texto: str) -> None:
-        comando = self.registro.interpretar(texto)
+    def _executar_comando(self, texto: str, comando: tuple[str, dict] | None) -> None:
         if comando is None:
             # Comandos sem resposta útil ao modelo não viram turnos soltos no contexto.
             self.historico.mensagens[-1]["enviar"] = False
@@ -1115,6 +1210,12 @@ class Janela(QWidget):
             "ok" if ok else "aviso", f"{self._ferramenta}: ação {situacao}."
         )
         self._falha_avisada = self._falha_avisada or not ok
+        self._ferramenta_falhou = not ok
+        if not ok and (self.contexto.sem_permissao or resultado == SEM_AUTORIZACAO):
+            self._barrado = True  # outro modelo esbarraria no mesmo lugar
+        acao = self.registro.acoes.get(self._ferramenta)
+        if ok and acao is not None and acao.nivel is not Nivel.LEITURA:
+            self._alterou = True
         if not ok and self.contexto.sem_permissao:
             self.cartao_de_permissao.mostrar(
                 "O Orion só acessa pastas que você liberar. Para usar outra, libere a pasta "
@@ -1353,7 +1454,7 @@ class Janela(QWidget):
     @Slot(str, int)
     def _ao_tentar_de_novo(self, tipo: str, espera: int) -> None:
         # O aviso sai já na primeira falha, sem esperar as tentativas acabarem (RF-11).
-        if tipo == "offline" and not eh_local(self.config.perfil_ativo.url):
+        if tipo == "offline" and not eh_local(self._url_do_pedido()):
             self.definir_offline(True)
         self.notificacoes.adicionar(
             "aviso", f"O provedor não respondeu. Nova tentativa em {espera} s."
@@ -1363,7 +1464,7 @@ class Janela(QWidget):
     def _ao_trocar_de_perfil(self, nome: str, tipo: str) -> None:
         """Vale só para este pedido: o perfil escolhido pelo usuário continua o mesmo."""
         local = eh_local(self.config.perfis[nome].url)
-        if tipo == "offline" and local and not eh_local(self.config.perfil_ativo.url):
+        if tipo == "offline" and local and not eh_local(self._url_do_pedido()):
             self.definir_offline(True)  # o modelo local responder não traz a internet de volta
             self._resposta_sem_internet = True
         self._perfil_da_resposta = nome
@@ -1394,7 +1495,7 @@ class Janela(QWidget):
         else:
             self.linha_do_tempo.concluir("falha", "Não consegui resumir as mensagens antigas.")
         # Sem rede, o aviso não pode esperar o pedido principal falhar também (RF-11).
-        if tipo == "offline" and not eh_local(self.config.perfil_ativo.url):
+        if tipo == "offline" and not eh_local(self._url_do_pedido()):
             self.definir_offline(True)
             self.notificacoes.adicionar("aviso", "O provedor não respondeu.")
         self.linha_do_tempo.adicionar("pensando")
@@ -1409,6 +1510,8 @@ class Janela(QWidget):
                 self.definir_offline(False)
             self.linha_do_tempo.concluir("ok", ocultar(resposta)[:LIMITE_DO_DETALHE], "resposta")
         self._concluir(resposta, "ocioso", self._pedido.enviar_resposta, self._perfil_da_resposta)
+        if not self._pedido.comando:
+            self._sugerir_pesado(desistiu(resposta))
 
     @Slot(str, str, int)
     def _ao_falhar(self, mensagem: str, tipo: str = "", espera: int = 0) -> None:
@@ -1420,7 +1523,7 @@ class Janela(QWidget):
             self.notificacoes.adicionar("erro", mensagem, "ajustes" if tipo == "chave" else None)
         if tipo == "limite":
             self.mostrar_limite(espera)
-        elif tipo == "offline" and not eh_local(self.config.perfil_ativo.url):
+        elif tipo == "offline" and not eh_local(self._url_do_pedido()):
             self.definir_offline(True)
         self.linha_do_tempo.concluir("falha", ocultar(mensagem)[:LIMITE_DO_DETALHE], "falhou")
         if self._parcial:
@@ -1430,6 +1533,9 @@ class Janela(QWidget):
         if self._pedido is not None and self._pedido.comando:  # o pedido recusado sai do contexto
             self._tirar_do_contexto()
         self._concluir(mensagem, "erro", False)
+        # Chave, limite e falta de rede têm aviso próprio, e o Pesado não os resolveria.
+        if self._pedido is not None and not self._pedido.comando and not tipo:
+            self._sugerir_pesado(True)
 
     def _concluir(
         self,

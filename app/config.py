@@ -88,6 +88,7 @@ class Config:
     pastas_extras: tuple[str, ...] = ()  # liberadas além de Documentos\Orion
     programas_extras: tuple[tuple[str, str], ...] = ()  # (nome, caminho do .exe)
     troca_automatica: bool = False  # provedor fora do ar: o outro perfil responde o pedido
+    sugerir_pesado: bool = True  # perguntar se repete com o Pesado; nunca troca sozinho
     orcamento_mensal: int = 0  # tokens por mês; 0 = sem orçamento
     bloquear_no_orcamento: bool = False
     contas_liberadas: tuple[str, ...] = ()  # e-mail; nenhuma até o usuário marcar
@@ -184,6 +185,8 @@ def de_dados(dados: dict) -> Config:
         config.ocultar_gpu = dados["ocultar_gpu"]
     if type(dados.get("troca_automatica")) is bool:
         config.troca_automatica = dados["troca_automatica"]
+    if type(dados.get("sugerir_pesado")) is bool:
+        config.sugerir_pesado = dados["sugerir_pesado"]
     orcamento = dados.get("orcamento_mensal")
     if type(orcamento) is int and 0 <= orcamento <= ORCAMENTO_MAXIMO:
         config.orcamento_mensal = orcamento
@@ -310,6 +313,7 @@ def para_dados(config: Config) -> dict:
         "mcp_regras": {chave: asdict(r) for chave, r in config.mcp_regras.items()},
         "plugins_ativos": dict(config.plugins_ativos),
         "troca_automatica": config.troca_automatica,
+        "sugerir_pesado": config.sugerir_pesado,
         "orcamento_mensal": config.orcamento_mensal,
         "bloquear_no_orcamento": config.bloquear_no_orcamento,
         "perfis": {nome: asdict(perfil) for nome, perfil in config.perfis.items()},

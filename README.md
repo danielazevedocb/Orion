@@ -28,7 +28,9 @@ Não é preciso ativar o ambiente virtual: os comandos abaixo chamam o Python de
 .venv\Scripts\python -m app
 ```
 
-O cabeçalho tem dois modos. **COMANDO** usa comandos fixos, sem IA nem chave. **AGENTE** usa o modelo e exige a chave. O app abre em AGENTE quando há chave e em COMANDO quando não há.
+O cabeçalho tem três modos. **COMANDO** usa comandos fixos, sem IA nem chave. **AGENTE** usa o modelo e exige a chave. **AUTO** executa direto o comando que reconhece sem dúvida ("abrir Chrome") e manda o resto para o modelo ("organize minha semana"). O app abre em AGENTE quando há chave e em COMANDO quando não há.
+
+Quando o perfil Rápido falha, você repete um pedido ou ele parece complexo, um cartão pergunta se quer repetir com o **Pesado**. Vale só para aquele pedido e nada é enviado sem o clique. Para desligar: AJUSTES, aba **LLM**.
 
 | Habilidade | Exemplo no modo COMANDO |
 |---|---|

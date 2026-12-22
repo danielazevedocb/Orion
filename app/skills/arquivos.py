@@ -2,7 +2,7 @@
 
 import re
 
-from app.skills import Acao, Habilidade, Nivel
+from app.skills import Acao, Habilidade, Nivel, sempre_pelo_agente
 from app.tools import arquivos
 
 _PASTA = {
@@ -80,6 +80,7 @@ HABILIDADE = Habilidade(
             ),
             exemplo="criar arquivo notas.txt com comprar café",
             ordem=22,
+            direto=sempre_pelo_agente,
         ),
     ),
 )

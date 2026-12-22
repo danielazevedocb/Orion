@@ -160,7 +160,7 @@ def preparar_janela(bloquear, url=configuracao.URL_NVIDIA):
     janela = modulo_janela.Janela()
     janela.modo_agente.setChecked(True)
     janela.iniciados = []
-    janela._iniciar = janela.iniciados.append
+    janela._iniciar = lambda pedido, perfil=None: janela.iniciados.append(pedido)
     return janela
 
 

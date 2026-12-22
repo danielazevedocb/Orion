@@ -4,7 +4,7 @@ import re
 
 from app import cerebro
 from app.permissoes import Opcao
-from app.skills import Acao, Contexto, Habilidade, Nivel
+from app.skills import Acao, Contexto, Habilidade, Nivel, sempre_pelo_agente
 
 PRIVADA = Opcao("Privada: o Orion nunca a lê de volta nem a manda ao modelo", False)
 
@@ -87,6 +87,7 @@ HABILIDADE = Habilidade(
             ),
             exemplo="anota isso: a reunião com a Ana é na quinta",
             ordem=60,
+            direto=sempre_pelo_agente,
         ),
         Acao(
             nome="buscar_notas",
@@ -117,6 +118,7 @@ HABILIDADE = Habilidade(
             exemplo="buscar nas notas reunião com a Ana",
             externo=True,  # nota pode trazer texto de terceiros (resumos de reunião, importadas)
             ordem=25,  # antes da web: "busca nas notas" é daqui
+            direto=sempre_pelo_agente,
         ),
         Acao(
             nome="ler_nota",

@@ -119,6 +119,13 @@ class Historico(PainelVidro):
         self._redesenhar(len(self.mensagens) - 1)
         self.alternar.setChecked(True)
 
+    def tirar_ultima_resposta(self) -> None:
+        """O último pedido vai ser refeito: a resposta dele continua na tela, mas não no modelo."""
+        for mensagem in reversed(self.mensagens):
+            if mensagem["role"] == "user":
+                return
+            mensagem["enviar"] = False
+
     def para_llm(self) -> list[dict]:
         """Resumo, se houver, e as mensagens mais novas que cabem no limite."""
         restantes = self._nao_resumidas()

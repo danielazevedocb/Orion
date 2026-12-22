@@ -22,7 +22,7 @@ from app.tools import ErroDeFerramenta, ForaDaPasta
 log = logging.getLogger(__name__)
 
 _URL = re.compile(r"https?://[^\s<>\"']+")
-_SEM_AUTORIZACAO = "O usuário não autorizou esta ação. Não tente de novo."
+SEM_AUTORIZACAO = "O usuário não autorizou esta ação. Não tente de novo."
 
 
 def resumir_argumentos(dados: dict) -> dict:
@@ -102,6 +102,9 @@ class Acao:
     # Pergunta sempre, em qualquer modo, e sem oferecer "lembrar": ferramenta de servidor MCP que
     # o usuário ainda não classificou (RF-16).
     confirmar_sempre: bool = False
+    # No modo AUTO (RF-14): diz se o comando reconhecido roda sem a IA. None = só quando cada
+    # argumento é um valor simples, sem espaços ou entre aspas.
+    direto: Callable[[dict], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +112,11 @@ class Habilidade:
     nome: str
     descricao: str
     acoes: tuple[Acao, ...]
+
+
+def sempre_pelo_agente(argumentos: dict) -> bool:
+    """Para `Acao.direto`: o texto livre do pedido precisa ser entendido, não copiado."""
+    return False
 
 
 def descobrir() -> list[Habilidade]:
@@ -251,7 +259,7 @@ class Registro:
         try:
             if not self._autorizar(acao, dados, contexto, confirmar):
                 log.info("%s não autorizado", nome)
-                return False, _SEM_AUTORIZACAO
+                return False, SEM_AUTORIZACAO
             ok, mensagem = acao.executar(dados, contexto)
         except ErroDeFerramenta as erro:
             ok, mensagem = False, str(erro)

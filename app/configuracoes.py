@@ -1326,6 +1326,15 @@ class Configuracoes(QDialog):
                 "provedor do outro perfil; um modelo local nele funciona sem internet."
             )
         )
+        self.sugerir = QCheckBox("Sugerir o perfil Pesado quando o Rápido falhar")
+        self.sugerir.setChecked(config.sugerir_pesado)
+        coluna.addWidget(self.sugerir)
+        coluna.addWidget(
+            _apoio(
+                "Também quando você repete o pedido ou ele parece complexo. O Orion só pergunta: "
+                "nada é enviado ao Pesado sem o seu clique."
+            )
+        )
         coluna.addStretch()
         abas = QTabWidget()
         abas.addTab(aba, "LLM")
@@ -1408,6 +1417,7 @@ class Configuracoes(QDialog):
             reuniao_manter_audio=self.seguranca.manter_audio.isChecked(),
             voz_palavra_de_ativacao=self.seguranca.palavra_de_ativacao.isChecked(),
             troca_automatica=self.troca.isChecked(),
+            sugerir_pesado=self.sugerir.isChecked(),
             mcp_servidores=self.integracoes.servidores(),
             mcp_regras=self.integracoes.regras(),
             plugins_ativos=self.integracoes.plugins_ativos(),

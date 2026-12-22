@@ -187,6 +187,8 @@ Fase 8c (palavra de ativação) implementada em 2026-12-15, **sem motor dedicado
 
 Fase 8d (barge-in e cabeça) implementada em 2026-12-15. **Barge-in por voz**, só com "Sempre ouvindo" ligado: com o Orion falando, a escuta continua (sem cancelamento de eco; fone de ouvido funciona bem melhor que caixas de som). Cada fala ouvida é transcrita; se for só as palavras de uma frase que o Orion disse nos últimos 60 s (ou quase igual, 75% de semelhança), é eco e se descarta; se começar com "Orion", a fala é cortada e o pedido entra como em 8c. Verificado com áudio real: a voz do Piper voltando pelo microfone foi ignorada e "Orion, para de falar" cortou a fala e entregou "para de falar.". A dica do Whisper passou de "Orion." para frases de comando que começam pelo nome, porque com a voz sintética em português "Orion, para de falar" virava "Odeon". **Cabeça** (D3): *Ouvindo* (F9 ou depois de "Orion") mostra ondas ciano que se afastam e olhos no máximo; *Falando* acende e cresce o anel com a força do som que toca (RMS de cada fatia de 100 ms, suavizada); *Interrompido* (Esc, F9, mensagem nova ou "Orion" cortando a fala) fecha um anel âmbar em 0,35 s e volta para Ouvindo. Com animações reduzidas as ondas ficam paradas, o brilho da fala fica fixo e o anel de corte não aparece. Limites: sem cancelamento de eco, a voz do usuário misturada à do Orion pode não ser entendida; F9 e Esc continuam cortando. Não há som de confirmação ao acordar nem opção de enviar sem revisar.
 
+RF-14 (modo AUTO e sugestão do Pesado) implementado em 2026-12-22, com as regras em `app/modos.py`. **AUTO**: o comando reconhecido só roda direto se não houver dúvida: programa da lista liberada, ou argumentos que sejam um valor simples (sem espaços, ou entre aspas). Texto livre (anotar, criar arquivo, buscar na web ou nas notas, ler página) vai ao agente, que entende o pedido inteiro. Cada ação pode ter regra própria em `Acao.direto`, inclusive as de plugins. O app continua abrindo em AGENTE, ou em COMANDO sem chave. **Sugestão**: depois da resposta do Rápido, um cartão oferece repetir com o Pesado se a última ferramenta deu erro, o modelo não respondeu ou desistiu, o provedor falhou, o pedido é igual ao anterior ou parece complexo (400 caracteres ou mais, ou verbos como organizar, planejar, analisar e comparar). Não aparece quando o usuário recusou a ação, a pasta não está liberada, faltam chave ou rede, há limite da API, os perfis são iguais, o Pesado não tem chave ou o orçamento bloqueia. Repetir vale só para aquele pedido, tira a resposta anterior do contexto e não muda o perfil ativo; se algo já foi alterado, o cartão avisa que pode se repetir. Desliga em AJUSTES, aba LLM. Falta testar com o LLM real.
+
 Regra de cada fase: ferramenta testada sozinha → registrada → testada por texto com o LLM → só então a próxima.
 
 ## 6. Riscos (v2)
@@ -284,7 +286,7 @@ Cartão central na primeira abertura do dia ou por "bom dia":
 ## D8. Checklist visual da v2
 
 - [x] Painéis de clima, calendário e mapa, com estado "conectar" (o mapa é desenhado por código: grade ciano e marca da cidade, sem ruas)
-- [ ] Seletor com modo AUTO
+- [x] Seletor com modo AUTO
 - [x] Botão de microfone e estados Ouvindo, Falando, Interrompido
 - [x] Selo de gravação, contorno vermelho e lembrete aos participantes
 - [x] Cartão do Desk diário (blocos Clima, Agenda e E-mails; Tarefas e Lembretes quando houver fonte)

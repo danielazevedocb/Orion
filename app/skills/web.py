@@ -2,7 +2,7 @@
 
 import re
 
-from app.skills import Acao, Contexto, Habilidade, Nivel
+from app.skills import Acao, Contexto, Habilidade, Nivel, sempre_pelo_agente
 from app.tools import ErroDeFerramenta, web
 
 
@@ -46,6 +46,7 @@ HABILIDADE = Habilidade(
             exemplo="pesquisar previsão do tempo em Fortaleza",
             externo=True,
             ordem=30,
+            direto=sempre_pelo_agente,
         ),
         Acao(
             nome="ler_pagina",
@@ -61,6 +62,7 @@ HABILIDADE = Habilidade(
             exemplo="ler página https://exemplo.com",
             externo=True,
             ordem=31,
+            direto=sempre_pelo_agente,
         ),
     ),
 )
