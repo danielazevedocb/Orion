@@ -4,16 +4,10 @@ Conjunto para Claude Code. Rules ficam em .claude/rules/ e skills em .claude/ski
 
 Claude Code lê .claude/skills/<nome>/SKILL.md. Carregue somente as regras e referências pertinentes à tarefa. Skill que só deve rodar sob pedido explícito precisa de `disable-model-invocation: true` no SKILL.md.
 
-## Projeto Orion
-
-Documentação e memória do projeto, sempre carregadas:
-
-- @.docs/CLAUDE.md
-- @.docs/memory/MEMORY.MD
-
 ## Sempre
 
 - Preserve arquitetura, dependências e padrões existentes. Faça mudanças pequenas, legíveis e proporcionais ao pedido.
+- Antes de escrever código novo, prefira nesta ordem: não criar o que não foi pedido, reusar o que o projeto já tem, biblioteca padrão ou recurso da plataforma, dependência já instalada. Conclua a mudança inteira, com chamadores e testes afetados; não corte validação, segurança, acessibilidade nem tratamento de erro para encurtar.
 - Em projeto novo, siga a orientação de estrutura das skills e rules da stack (nextjs, nestjs, go, python, 03-expo, 02-shadcn). Clean/Hexagonal só quando o usuário pedir ou o projeto já usar; em projeto pequeno, avise do custo em vez de impor.
 - Identifique stack, versões instaladas, gerenciador de pacotes e ferramentas existentes antes de alterar código ou configuração. Não adote dependências, migrações de major ou abstrações apenas porque aparecem em uma referência.
 - Cumpra o escopo autorizado. Se o pedido incluir implementação, prossiga até alterar e verificar; se incluir apenas plano, revisão ou auditoria, entregue esse resultado. Pergunte só pelo que não puder ser inferido e não reabra aprovação já concedida.
@@ -29,6 +23,15 @@ Documentação e memória do projeto, sempre carregadas:
 - Em pagamentos, autentique webhooks conforme o provedor e processe eventos com idempotência durável, considerando concorrência e ordem de chegada. Use vínculos e períodos autoritativos; não presuma roles, planos, status ou gateway.
 - Use garantias atômicas no banco para limites estritos e mutações concorrentes. Timeout não comprova que uma escrita falhou.
 
+## Documentação do projeto
+
+A documentação do Orion fica em .docs/. Antes de alterar comportamento, requisito ou interface, leia somente o arquivo pertinente:
+
+- .docs/00-ORION-Indice.md: base comum (arquitetura, segurança, armazenamento, base visual, decisões) e mapa das fases.
+- .docs/01-ORION-v1.md, .docs/02-ORION-v2.md e .docs/03-ORION-v3.md: requisitos (RF-NN) e design de cada fase; abra só o da fase em trabalho.
+- .docs/memory/MEMORY.MD: estado atual, próximo passo e pendências.
+- .docs/CLAUDE.md: convenções de edição; leia antes de editar qualquer arquivo de .docs/.
+
 ## Documentação via Context7
 
 Use Context7 para bibliotecas, frameworks, SDKs, APIs externas, ferramentas CLI, serviços de nuvem, setup e configuração, mesmo quando a API parecer conhecida. Não é necessário para conceitos gerais, refatoração, scripts próprios, lógica de negócio ou revisão sem dúvida específica de biblioteca.
@@ -43,7 +46,7 @@ Use Context7 para bibliotecas, frameworks, SDKs, APIs externas, ferramentas CLI,
 Os arquivos .claude/rules/*.md são a fonte das regras por stack. Identifique a stack pelos arquivos do projeto e leia somente as regras aplicáveis.
 
 - React/Next.js web: .claude/rules/02-web.md.
-- shadcn/ui + Magic UI: .claude/rules/02-shadcn.md quando projeto já usa combinação ou ela foi escolhida para projeto novo sem design system.
+- shadcn/ui + Magic UI: .claude/rules/02-shadcn.md quando projeto já usa combinação ou ela foi escolhida para projeto React novo sem design system.
 - API Node/TypeScript, NestJS ou Prisma: .claude/rules/03-backend-typescript.md.
 - Python, Django ou FastAPI: .claude/rules/03-python.md; aplique seção do framework real.
 - Go: .claude/rules/03-go.md.
@@ -61,6 +64,7 @@ Skills ficam em .claude/skills/<nome>/SKILL.md. Leia o entrypoint das skills per
 - Animação com GSAP (tweens, timelines, ScrollTrigger, plugins): gsap quando já adotado ou solicitado.
 - Cena ou modelo 3D na web (Three.js, React Three Fiber): threejs quando já adotado ou solicitado.
 - Textos de marketing: copywriting; consulte contexto de marketing existente (.claude/product-marketing.md) antes de perguntar e use provas/ofertas verificáveis.
+- Bug, teste falhando ou correção que não funcionou: debugging; ache a causa raiz antes de corrigir.
 - Revisão de código: code-review; apresente achados com cenário, impacto e evidência, proporcionais à mudança. Ele lê só as rules aplicáveis à stack detectada.
 - Auditoria ou revisão de segurança Next.js/React: security-audit-nextjs; siga apenas o escopo solicitado. Perguntas pontuais não exigem auditoria completa; pedido de auditoria não autoriza remediação automaticamente.
 - Performance React/Next.js: vercel-react-best-practices quando dados, renderização ou bundle forem relevantes. Leia regras pertinentes, preserve ferramentas existentes e considere React Compiler antes de impor memoização manual.
@@ -73,6 +77,7 @@ Skills ficam em .claude/skills/<nome>/SKILL.md. Leia o entrypoint das skills per
 - Geração, leitura e exportação de QR codes: qrcode; QR não exige acesso público nem substitui autenticação.
 - Hooks de pre-commit: setup-pre-commit; preserve alterações não staged e verificações existentes. Não execute git add ou git commit sem pedido explícito.
 - Modo compacto, sessões longas ou redução de ruído: token-efficiency; mantenha detalhes necessários para concluir o pedido e referências sob demanda.
+- Procurar ou instalar skill de terceiros: find-skills; avalie origem e o que ela executa, e instale somente com confirmação.
 
 ## Termos
 
