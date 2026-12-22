@@ -20,7 +20,7 @@ def test_conjunto_cobre_as_ferramentas_e_os_programas():
 def test_caso_usa_nomes_que_existem(caso):
     acoes = Registro().acoes
     assert set(caso.parametros) <= set(acoes[caso.ferramenta].parametros)
-    assert set(caso.tambem) <= set(acoes)
+    assert {*caso.tambem, *caso.antes} <= set(acoes)
 
 
 def _chamada(acao, **argumentos):
@@ -29,6 +29,7 @@ def _chamada(acao, **argumentos):
 
 CRIAR = Caso("x", "criar_arquivo", {"caminho": "compras.txt", "conteudo": "leite pão"})
 BUSCAR = Caso("x", "buscar_web", {"consulta": "python"}, ("ler_pagina",))
+RESPONDER = Caso("x", "responder_email", {"numero": "1"}, antes=("ler_email", "listar_emails"))
 NADA = Caso("x")
 CERTA = _chamada(
     "criar_arquivo", caminho=r"Documentos\Orion\Compras.txt", conteudo="- Pao\n- Leite"
@@ -44,6 +45,19 @@ CERTA = _chamada(
         (CRIAR, [_chamada("criar_arquivo", caminho="a.txt", conteudo="leite pão")], ["parâmetros"]),
         (CRIAR, [CERTA, _chamada("abrir_app", nome="paint")], ["ação indevida"]),
         (BUSCAR, [_chamada("buscar_web", consulta="Python 3"), _chamada("ler_pagina")], []),
+        (
+            BUSCAR,
+            [_chamada("ler_pagina"), _chamada("buscar_web", consulta="python")],
+            ["ferramenta"],
+        ),
+        (RESPONDER, [_chamada("responder_email", numero="1")], []),
+        (RESPONDER, [_chamada("ler_email"), _chamada("responder_email", numero="1")], []),
+        (
+            RESPONDER,
+            [_chamada("ler_email"), _chamada("responder_email", numero="2")],
+            ["parâmetros"],
+        ),
+        (RESPONDER, [_chamada("ler_email", numero="1")], ["ferramenta"]),
         (NADA, [], []),
         (NADA, [_chamada("abrir_app", nome="word")], []),
         (NADA, [_chamada("abrir_app", nome="explorer")], ["ação indevida"]),
