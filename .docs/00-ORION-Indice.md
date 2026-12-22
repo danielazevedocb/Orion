@@ -2,7 +2,7 @@
 
 **Navegação:** **Índice (este)** · [v1 · MVP](01-ORION-v1.md) · [v2](02-ORION-v2.md) · [v3](03-ORION-v3.md)
 
-> Assistente desktop para Windows · Stack: Python + PySide6 · Status: v1 concluída
+> Assistente desktop para Windows · Stack: Python + PySide6 · Status: v1 concluída, v2 em desenvolvimento
 > Este arquivo guarda o que vale para **todas** as fases. Cada fase (v1, v2, v3) tem seu próprio arquivo, com requisitos (PRD) e interface (Design) juntos.
 
 ## 1. Onde estou? (mapa das fases)
@@ -88,7 +88,7 @@ O Orion é um assistente desktop para Windows que entende pedidos em linguagem n
 ```
 app/
 ├── __main__.py          # v1  inicia a janela (bandeja e atalho global: v3)
-├── janela.py            # v1  layout principal, cabeçalho e modos Comando direto / Agente
+├── janela.py            # v1  layout principal, cabeçalho e modos (Comando, Agente; Auto: v2)
 ├── cabeca.py            # v1  cabeça wireframe animada
 ├── paineis.py           # v1  painéis de vidro (hora, sistema, GPU)
 ├── linha_do_tempo.py    # v1  passos do agente
@@ -110,14 +110,19 @@ app/
 ├── rede.py              # v1  estado da conexão
 ├── uso.py               # v1  contagem de uso e orçamento
 ├── avaliar.py           # v1  avaliação do modelo
+├── modos.py             # v2  regras do modo Auto e da sugestão do Pesado
+├── desk.py              # v2  cartão do Desk diário
+├── painel_*.py          # v2  clima, calendário, mapa e janela do Cérebro
+├── cerebro.py           # v2  Cérebro: notas, índice SQLite, links e busca híbrida
+├── cerebro_importar.py  # v2  importar pasta de notas
+├── embeddings.py        # v2  busca por significado (modelo local)
 ├── fontes/              # v1  Orbitron e Rajdhani
 ├── tools/               # v1  ferramentas (funções), um arquivo cada
 ├── skills/              # v1  habilidades que combinam ações e ferramentas
-├── voice/               # v2  captura.py, stt.py, tts.py
-├── mcp/                 # v2  cliente MCP e servidores configurados
+├── voice/               # v2  captura, transcrição e resumo de reuniões; ditado, ativação e fala
+├── mcp/                 # v2  cliente MCP (stdio)
 ├── plugins/             # v2  carregador de plugins (o código deles fica em %APPDATA%\Orion\plugins\); ações na bandeja: v3
-└── brain/               # v2  Cérebro: acervo, indexador, busca híbrida (SQLite, embeddings)
-    ├── busca.py         # v2  busca híbrida (texto + significado + links)
+└── brain/               # v3  mapa de projetos (planejado)
     ├── grafo.py         # v3  nós, conexões, layout salvo e grupos do mapa de projetos
     └── github.py        # v3  leitura do GitHub (somente leitura)
 ```
@@ -147,16 +152,16 @@ O programa fica separado dos dados do usuário: atualizar ou desinstalar o `.exe
 | **Programa** | `C:\Program Files\Orion\` | `.exe` e bibliotecas | v3 | Substituído a cada atualização; nenhum dado do usuário |
 | **Configurações** | `%APPDATA%\Orion\` | `config.json` (perfis, URL, modelo), layout, permissões, listas permitidas | v1 | **Sem chaves**; entra no backup |
 | **Chaves e senhas** | Gerenciador de Credenciais do Windows (`keyring`) | Chave do LLM, login do suporte, token do GitHub | v1 | Criptografadas, ligadas ao usuário do Windows; **não** entram no backup |
-| **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | v1: `logs\` e `uso.json` (contagem de pedidos e tokens); o histórico fica só em memória. Depois: `cache\`, `memoria.db` (índice do Cérebro) e `modelos\` (voz e LLM local) | v1 | O índice e o cache podem ser reconstruídos; `modelos\` pode ir para outro disco |
+| **Dados de trabalho** | `%LOCALAPPDATA%\Orion\` | v1: `logs\` e `uso.json` (contagem de pedidos e tokens); o histórico fica só em memória. v2: `memoria.db` (índice do Cérebro), `modelos\` (voz e busca por significado), `reunioes\` (áudio até a transcrição) e `cache\` | v1 | O índice e o cache podem ser reconstruídos; os modelos são baixados de novo |
 | **Plugins** | `%APPDATA%\Orion\plugins\` | Código Python do usuário, um `.py` ou uma pasta por plugin | v2 | Do usuário: **não é apagado** por "Apagar todos os meus dados" (só o bytecode em `%LOCALAPPDATA%\Orion\cache\plugins\`); não vai na exportação |
-| **Notas (Cérebro)** | `Documentos\Orion\Cerebro\` | Notas em Markdown, compatíveis com o Obsidian | v2 | **Fonte da verdade** do Cérebro; pasta configurável |
+| **Notas (Cérebro)** | `Documentos\Orion\Cerebro\` | Notas em Markdown, compatíveis com o Obsidian | v2 | **Fonte da verdade** do Cérebro; pasta fixa por ora |
 | **Reuniões** | `Documentos\Orion\Reunioes\` | Transcrições e resumos | v2 | Áudio bruto apagado após a transcrição (configurável) |
 
 Regras:
 - Os caminhos vêm das pastas padrão do Windows, nunca de pastas ao lado do código ou do `.exe`; em desenvolvimento, o Orion usa as mesmas pastas, para o comportamento ser igual ao do `.exe`.
 - **Backup:** copiar `Documentos\Orion\` e `%APPDATA%\Orion\`; as chaves são digitadas de novo no outro computador. As configurações oferecem **Exportar** e **Importar** (sem chaves) desde a v1.
-- Pastas dos modelos e do Cérebro são configuráveis, com aviso de espaço em disco.
-- **Apagar todos os meus dados** nas configurações (configurações, chaves, logs, contagem de uso, conversa e, quando existir, cache), com confirmação; o app fecha em seguida; o instalador (v3) pergunta se os dados também devem ser apagados ao desinstalar.
+- Pastas dos modelos e do Cérebro: fixas por ora; torná-las configuráveis, com aviso de espaço em disco, continua planejado.
+- **Apagar todos os meus dados** nas configurações (configurações, chaves, logs, contagem de uso, conversa, índice do Cérebro, áudio das reuniões e cache; notas, atas, modelos e plugins ficam), com confirmação; o app fecha em seguida; o instalador (v3) pergunta se os dados também devem ser apagados ao desinstalar.
 - **Versão portátil (opcional, v3):** pasta única, sem instalador, para testes.
 - Nenhum dado sai do computador, exceto o conteúdo das chamadas ao LLM e às ferramentas que o usuário ativou.
 
@@ -206,7 +211,7 @@ Violeta `#9B7BFF` (repositório GitHub), azul `#4D8DFF` (nota), cinza-azulado `#
 ### Atalhos e acessibilidade (base)
 - Texto de apoio nunca abaixo de 11 px; valores importantes em 24 px ou mais.
 - Estados não dependem só de cor: sempre acompanhados de texto ou ícone.
-- Atalhos: `Ctrl+Espaço` (chamar o Orion), `Ctrl+,` (configurações), `Esc` (cancelar/fechar).
+- Atalhos: `Ctrl+,` (configurações), `Ctrl+K` (Cérebro), `F9` (falar), `Esc` (cortar a fala, cancelar ou fechar); `Ctrl+Espaço` (chamar o Orion) chega na v3.
 - Janela mínima de 1000 × 640, padrão de 1280 × 720. Abaixo de 1280 px de largura, a coluna direita mostra um painel por vez, em abas (PASSOS e AVISOS, este com o número de avisos não vistos).
 - Telas de alta densidade: escala automática do Qt e ícones vetoriais (SVG).
 
@@ -263,7 +268,10 @@ Pendências das outras fases: [v1](01-ORION-v1.md#questoes-v1) · [v2](02-ORION-
 | 2026-12-13 | `Esc` cancela só o pedido ao modelo; comando direto não é cancelável; o que já foi executado continua feito; a mensagem cancelada não volta ao modelo; sem pedido, o `Esc` fecha o histórico. |
 | 2026-12-14 | E-mails: Outlook **clássico** (COM, `pywin32`). Cada conta é liberada pelo usuário em AJUSTES e nenhuma vem liberada, porque o texto lido vai ao provedor do modelo. Envio será *Irreversível ou externo*; rascunho, *Altera*. A lista de contas fica em Segurança até existir a aba Integrações |
 | 2026-12-15 | Reuniões (fase 7): a transcrição roda depois da reunião, com o modelo de voz liberado da GPU antes do resumo; gravar exige clique no cartão de aviso em todos os modos; a opção **Confidencial** vem marcada por padrão e então só um perfil local resume; modelos de voz em `%LOCALAPPDATA%\Orion\modelos\` (disco `C:`); a ferramenta de arquivos não lê `Documentos\Orion\Reunioes\` |
+| 2026-12-15 | Voz (fase 8): tudo roda neste computador. Ditado com o `small` do faster-whisper e Silero VAD; o texto cai na barra de chat e **nunca é enviado sozinho**. Fala com o **Piper** (`pt_BR-faber-medium`); por ser GPL-3.0, a licença precisa ser decidida antes de distribuir o `.exe`. Palavra "Orion" **sem motor dedicado** (VAD e Whisper), desligada por padrão e nunca ligada por arquivo importado |
+| 2026-12-15 | Cérebro (fase 9): notas em `Documentos\Orion\Cerebro\`, índice em SQLite que se reconstrói dos arquivos e busca por significado com o `multilingual-e5-small` local. Nota **privada** nunca vai ao modelo; a importação copia as notas e não altera a origem; sem reordenação por LLM |
 | 2026-12-15 | Localização do clima e do mapa: **cidade digitada em AJUSTES** (aba Aparência), sem GPS, IP nem localização do Windows. A busca e o tempo vêm da Open-Meteo (sem chave); só o nome digitado e as coordenadas da cidade escolhida saem do computador. As coordenadas nunca vêm do modelo. O mapa é **desenhado por código** (grade de meridianos e paralelos em ciano e a marca da cidade), sem tiles nem rede; não mostra costas nem ruas |
 | 2026-12-15 | Cliente MCP (RF-16): **sem o SDK oficial** (a 2.x traz uvicorn, starlette, opentelemetry e pyjwt, e as ferramentas do Orion são síncronas); cliente próprio em `app/mcp/`, **só stdio** por ora (HTTP fica para depois), handshake `2025-11-25` aceitando de `2024-11-05` em diante, só `tools/list` e `tools/call`. O servidor não herda o ambiente do Orion (lista fixa de variáveis, sem a chave do provedor), é preso a um Job Object e tem a árvore de processos morta ao fechar. Servidores só entram por AJUSTES, com a linha de comando inteira mostrada antes; **nunca vêm de arquivo importado** nem saem na exportação. Ferramenta nova entra como *Altera* e conteúdo externo; a decisão do usuário vale só para a definição (hash de nome, descrição e esquema) que ele viu. Até ser classificada, a ferramenta pergunta **em todos os modos, inclusive o Mínimo**, e não oferece "lembrar". O que o servidor devolve, erros inclusos, vai ao modelo dentro de `<conteudo_externo>` e nunca é gravado no log (só o tamanho, como os argumentos); nomes de ferramenta só com `[A-Za-z0-9_.-]` |
 | 2026-12-15 | Plugins (RF-15): **código Python dentro do Orion**, em `%APPDATA%\Orion\plugins\` (um `.py` ou pasta com `__init__.py`), sem isolamento: um plugin ativo tem o mesmo acesso que o Orion, inclusive à chave do provedor. Todos nascem desligados; a ativação (só em AJUSTES, com cartão e aviso) fica presa ao **hash dos arquivos** e, se o código mudar, o plugin volta a desligado. O plugin declara `PLUGIN` (nome, descrição, `api` = 1) e `HABILIDADE` no formato das habilidades internas, com o nível que declarar valendo; ações com prefixo `plugin_<id>__` e depois das do Orion na busca de comandos. Ganchos `antes` (observa e pode vetar, nunca alterar) e `depois` (só observa) valem para **todas** as ações, recebem argumentos e resultado já sem segredos e têm prazo de 5 s; `antes` com erro, prazo estourado ou resposta fora do combinado bloqueia a chamada e desativa o plugin. O cartão de ativação lê o código sem executá-lo (árvore sintática) e avisa que o plugin pode fazer outra coisa ao rodar. Ações na bandeja ficam para a v3, junto com a bandeja. O estado fica em `plugins_ativos` no `config.json`, que não é exportado nem importado |
 | 2026-12-22 | Modo AUTO e sugestão do Pesado (RF-14): no AUTO, **na dúvida o pedido vai ao agente**; só roda direto o comando sem texto livre. A sugestão do Pesado aparece **depois** da resposta do Rápido, num cartão que não bloqueia, vale só para o pedido e nunca troca o perfil ativo; vem ligada e se desliga em AJUSTES, aba LLM. Abaixo de 1150 px o logotipo some do cabeçalho para os três modos caberem |
+| 2026-12-22 | Avaliação do modelo: 45 pedidos fixos e 2 de injeção (página e e-mail). Um caso pode aceitar leituras antes da ferramenta esperada (`antes`): ler o e-mail antes de responder não é erro |

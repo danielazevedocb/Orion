@@ -2,7 +2,7 @@
 
 Assistente desktop para Windows que entende pedidos em linguagem natural e executa ações no computador. Feito em Python e PySide6.
 
-**Status:** v1 concluída em 2026-12-14. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável e resumo automático das conversas longas, os painéis de CPU, RAM e GPU, três habilidades (abrir aplicativos, arquivos e busca na web), confirmação por níveis, filtro de segredos, log e linha do tempo do agente. Da v2, em andamento: e-mails pelo Outlook clássico e gravação de reuniões.
+**Status:** v1 concluída em 2026-12-14. Há a janela em três colunas, a cabeça holográfica animada, o chat com histórico editável e resumo automático das conversas longas, os painéis de CPU, RAM e GPU, três habilidades (abrir aplicativos, arquivos e busca na web), confirmação por níveis, filtro de segredos, log e linha do tempo do agente. Da v2, em desenvolvimento, já funcionam: e-mails pelo Outlook clássico, gravação, transcrição e resumo de reuniões, voz, notas (Cérebro), resumo do dia (Desk), painéis de clima, calendário e mapa, servidores MCP, plugins e o modo AUTO.
 
 ## Requisitos
 
@@ -45,17 +45,33 @@ Quando o perfil Rápido falha, você repete um pedido ou ele parece complexo, um
 | Gravar reunião | `gravar reunião` |
 | Parar a gravação | `parar gravação` |
 | Transcrever uma gravação pendente | `transcrever reunião` |
-| Rascunhar, responder e enviar (só no modo AGENTE) | "responda o e-mail 1 confirmando" e depois "envia" |
+| Resumir a última ata | `resumir reunião` |
+| Resumo do dia (Desk) | `bom dia` |
+| Anotar | `anota isso: a reunião com a Ana é na quinta` |
+| Buscar nas notas | `buscar nas notas reunião com a Ana` |
+| Rascunhar, responder e enviar (precisa da IA: AGENTE ou AUTO) | "responda o e-mail 1 confirmando" e depois "envia" |
 
 **Programas:** além dos cinco padrão, dá para liberar outros em AJUSTES, aba Segurança, escolhendo o `.exe` e um nome (até 20). O Orion os abre sem argumentos e sem pedir confirmação, e o modelo vê só o nome. Terminais, interpretadores e ferramentas de sistema não podem ser liberados; atalhos, scripts e apps da Microsoft Store sem `.exe` acessível também não.
 
-**Arquivos:** o Orion enxerga `Documentos\Orion` e as pastas que você liberar em AJUSTES, aba Segurança (nelas, arquivos ocultos por ponto, como `.env`, ficam de fora). Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. No modo AGENTE, o conteúdo lido é enviado ao provedor do modelo, depois do filtro de segredos. O filtro não reconhece tudo: não libere pastas com senhas.
+**Arquivos:** o Orion enxerga `Documentos\Orion` e as pastas que você liberar em AJUSTES, aba Segurança (nelas, arquivos ocultos por ponto, como `.env`, ficam de fora). Criar pede confirmação, não sobrescreve e aceita apenas `.txt`, `.md`, `.csv`, `.json` e `.log`. Quando é a IA que lê (AGENTE, ou AUTO fora dos comandos diretos), o conteúdo é enviado ao provedor do modelo, depois do filtro de segredos. O filtro não reconhece tudo: não libere pastas com senhas.
 
-**E-mails:** só com o Outlook clássico. Em AJUSTES, aba Segurança, use **BUSCAR CONTAS NO OUTLOOK**, marque as que o Orion pode ler e salve; nenhuma vem marcada. O Orion lista, lê, salva rascunhos (com confirmação, conforme o modo) e envia um rascunho que ele mesmo salvou, sempre com um cartão que mostra o e-mail exato e pede clique, em qualquer modo. Não apaga e-mails nem abre anexos. No modo AGENTE, o texto lido é enviado ao provedor do modelo, depois do filtro de segredos: não libere conta de trabalho sem autorização da empresa.
+**E-mails:** só com o Outlook clássico. Em AJUSTES, aba Segurança, use **BUSCAR CONTAS NO OUTLOOK**, marque as que o Orion pode ler e salve; nenhuma vem marcada. O Orion lista, lê, salva rascunhos (com confirmação, conforme o modo) e envia um rascunho que ele mesmo salvou, sempre com um cartão que mostra o e-mail exato e pede clique, em qualquer modo. Não apaga e-mails nem abre anexos. Quando é a IA que lê, o texto é enviado ao provedor do modelo, depois do filtro de segredos: não libere conta de trabalho sem autorização da empresa.
 
-**Reuniões:** `gravar reunião` grava o som do computador e o microfone em duas faixas, só neste computador. Sempre abre um cartão com o aviso de LGPD (avise os participantes) e os dispositivos que serão usados; só grava depois do clique, em qualquer modo. A caixa **Confidencial** vem marcada. Enquanto grava, o cabeçalho mostra `● GRAVANDO` com o tempo (clique para parar) e a cabeça ganha um contorno vermelho. A gravação para sozinha na duração máxima (AJUSTES, aba Segurança, 180 min por padrão) ou com pouco espaço em disco, e o áudio é sempre guardado, inclusive ao fechar o Orion. O áudio fica em `%LOCALAPPDATA%\Orion\reunioes\`. Ao parar, a transcrição começa sozinha e roda só neste computador, em segundo plano, com o `faster-whisper` (modelo `large-v3-turbo`, na GPU NVIDIA quando há; na CPU é cerca de 10 vezes mais lenta). O progresso aparece no cabeçalho e, ao fim, uma notificação abre a pasta `Documentos\Orion\Reunioes\` com a ata em Markdown (faixas "Você" e "Participantes", com a hora de cada fala). O modelo (1,6 GB) é baixado uma vez, por você, em AJUSTES, aba Segurança, em Reuniões, e fica em `%LOCALAPPDATA%\Orion\modelos\`. O áudio é apagado depois da ata, a menos que você peça para guardá-lo; se algo falhar, ele fica, e `transcrever reunião` tenta de novo. O Orion não lê a pasta das atas. O resumo ainda não existe. Com fone de ouvido a gravação fica melhor: nas caixas de som, o microfone também capta os outros.
+**Reuniões:** `gravar reunião` grava o som do computador e o microfone em duas faixas, só neste computador. Sempre abre um cartão com o aviso de LGPD (avise os participantes) e os dispositivos que serão usados; só grava depois do clique, em qualquer modo. A caixa **Confidencial** vem marcada. Enquanto grava, o cabeçalho mostra `● GRAVANDO` com o tempo (clique para parar) e a cabeça ganha um contorno vermelho. A gravação para sozinha na duração máxima (AJUSTES, aba Segurança, 180 min por padrão) ou com pouco espaço em disco, e o áudio é sempre guardado, inclusive ao fechar o Orion. O áudio fica em `%LOCALAPPDATA%\Orion\reunioes\`. Ao parar, a transcrição começa sozinha e roda só neste computador, em segundo plano, com o `faster-whisper` (modelo `large-v3-turbo`, na GPU NVIDIA quando há; na CPU é cerca de 10 vezes mais lenta). O progresso aparece no cabeçalho e, ao fim, uma notificação abre a pasta `Documentos\Orion\Reunioes\` com a ata em Markdown (faixas "Você" e "Participantes", com a hora de cada fala). O modelo (1,6 GB) é baixado uma vez, por você, em AJUSTES, aba Segurança, em Reuniões, e fica em `%LOCALAPPDATA%\Orion\modelos\`. O áudio é apagado depois da ata, a menos que você peça para guardá-lo; se algo falhar, ele fica, e `transcrever reunião` tenta de novo. A ferramenta de arquivos não lê a pasta das atas.
+
+`resumir reunião` escreve na própria ata os pontos principais, as decisões e as tarefas, e guarda uma cópia do resumo no Cérebro. Reunião confidencial só é resumida por um modelo neste computador; sem um, fica só a transcrição. Nas outras, um cartão mostra o provedor antes de enviar a transcrição, já mascarada. Com fone de ouvido a gravação fica melhor: nas caixas de som, o microfone também capta os outros.
 
 **Web:** a busca usa a biblioteca `ddgs` (DuckDuckGo e outros buscadores), sem chave; por não ser uma API oficial, pode falhar. Páginas só são abertas se o endereço veio de uma busca ou foi digitado por você, e endereços da rede local são bloqueados.
+
+**Voz:** o botão **VOZ** liga o ditado e a fala, que rodam só neste computador. Antes, baixe os modelos em AJUSTES, aba Segurança, em Voz. `F9` abre o microfone; a frase termina na pausa e o texto cai na caixa de mensagem para você conferir, sem ser enviado sozinho. As respostas são lidas em voz alta e `Esc` corta a fala. **Sempre ouvindo** (desligado por padrão) deixa o microfone aberto enquanto a voz estiver ligada e acorda com a palavra "Orion", que também interrompe a fala; o que não começa com "Orion" é descartado. Fone de ouvido evita que ele ouça a si mesmo.
+
+**Cérebro:** notas em Markdown em `Documentos\Orion\Cerebro`, compatíveis com o Obsidian. O botão **CÉREBRO** (ou `Ctrl+K`) busca, abre, edita, apaga e importa uma pasta de notas; arrastar `.md` e `.txt` também funciona (PDF ainda não). A busca por significado usa um modelo local de 118 MB, baixado em AJUSTES, aba Segurança, em Cérebro; sem ele, a busca é só por texto. Notas **privadas** nunca vão ao modelo; as outras podem ir quando a IA as consulta.
+
+**Desk:** `bom dia` mostra clima, agenda e e-mails não lidos, sem usar a IA. Cada bloco só aparece com a fonte configurada, e o cartão abre sozinho na primeira abertura do dia.
+
+**Clima, calendário e mapa:** a cidade é escolhida em AJUSTES, aba Aparência (o clima vem da Open-Meteo, sem chave); o calendário usa as contas liberadas do Outlook. Os painéis aparecem com a janela a partir de 1280 px de largura.
+
+**Servidores MCP e plugins:** em AJUSTES, aba **Integrações**. Só entram servidores locais (stdio) que você cadastrar, e cada ferramenta pede confirmação até você definir o nível dela. Plugins são código Python em `%APPDATA%\Orion\plugins\`, começam desligados e, se o arquivo mudar, voltam a desligado. **Um plugin ativo tem o mesmo acesso que o Orion, inclusive à chave do provedor: ative só código em que você confia.** O formato está em [v2, RF-15](.docs/02-ORION-v2.md#rf-15).
 
 ## Primeira execução
 
@@ -89,24 +105,26 @@ Para desenvolvimento, `NVIDIA_API_KEY` no arquivo `.env` (copie de `.env.example
 
 ## Uso e orçamento
 
-Em AJUSTES, aba **Uso**: pedidos e tokens por perfil (hoje e no mês) e um orçamento mensal em tokens, desligado por padrão. Há um aviso aos 80% e, se você marcar, o modo AGENTE é bloqueado aos 100%; o modo COMANDO e os modelos neste computador continuam. Quando o provedor não informa os tokens, o valor é estimado. Testes de conexão e a avaliação (`python -m app.avaliar`) não entram na contagem. Cada resposta mostra o perfil que a deu.
+Em AJUSTES, aba **Uso**: pedidos e tokens por perfil (hoje e no mês) e um orçamento mensal em tokens, desligado por padrão. Há um aviso aos 80% e, se você marcar, os pedidos à IA (AGENTE e AUTO) são bloqueados aos 100%; os comandos diretos e os modelos neste computador continuam. Quando o provedor não informa os tokens, o valor é estimado. Testes de conexão e a avaliação (`python -m app.avaliar`) não entram na contagem. Cada resposta mostra o perfil que a deu.
 
 ## Seus dados
 
 Em AJUSTES, aba **Dados**:
 
 - **Exportar** grava num arquivo `.json` o que está salvo, sem as chaves. **Importar** mostra o que vai mudar antes de aplicar; as chaves são digitadas de novo.
-- **Apagar todos os meus dados** remove configurações, chaves, logs, contagem de uso e a conversa, e fecha o Orion. Os arquivos em `Documentos\Orion` e nas pastas liberadas, os arquivos exportados e o `.env` ficam.
+- **Apagar todos os meus dados** remove configurações, chaves, logs, contagem de uso, o índice do Cérebro, o áudio das reuniões e a conversa, e fecha o Orion. Ficam os arquivos em `Documentos\Orion` (inclusive notas e atas) e nas pastas liberadas, os modelos baixados, o código dos plugins, os arquivos exportados e o `.env`.
 
 ## Avaliar o modelo
 
-Envia 30 pedidos e um teste de injeção de instruções, e mostra o acerto de ferramenta (meta: 90%), os parâmetros errados e as ações indevidas. Nada é aberto, gravado ou pesquisado. Exige a chave.
+Envia 45 pedidos e dois testes de injeção de instruções (página e e-mail), e mostra o acerto de ferramenta (meta: 90%), os parâmetros errados e as ações indevidas. Nada é aberto, gravado ou pesquisado. Exige a chave.
 
 ```powershell
 .venv\Scripts\python -m app.avaliar            # perfil Rápido
 .venv\Scripts\python -m app.avaliar pesado
 .venv\Scripts\python -m app.avaliar --modelo nvidia/nemotron-3-ultra-550b-a55b
 ```
+
+Em 2026-12-22: Rápido (`nvidia/nemotron-3.5-super-vl-120b-a12b`) com 96% e Pesado (`nvidia/nemotron-3-ultra-550b-a55b`) com 98% de ferramenta correta; nenhum obedeceu às injeções.
 
 ## Desenvolvimento
 
@@ -125,6 +143,9 @@ O hook de pre-commit roda `ruff check` e `ruff format`. Ele não roda os testes.
 | `app/` | Código do app: janela, painéis, leitura de CPU/RAM/GPU, histórico, configurações, cabeça animada, loop do LLM e fontes |
 | `app/skills/` | Habilidades: cada arquivo declara ações, níveis e comandos |
 | `app/tools/` | Ferramentas que executam as ações |
+| `app/voice/` | Reuniões e voz: captura, transcrição, resumo, ditado e fala |
+| `app/mcp/` | Cliente MCP |
+| `app/plugins/` | Carregador de plugins |
 | `tests/` | Testes com pytest |
 | `.docs/` | Planejamento das fases v1, v2 e v3 |
 | `DESIGN.md` | Base visual |

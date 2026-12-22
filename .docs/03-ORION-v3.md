@@ -154,6 +154,7 @@ Fora por ora, por custo alto e pouco ganho: acessórios do personagem, acesso pe
 | Risco | Mitigação |
 |---|---|
 | Site de suporte muda o layout | Preferir API; testes de regressão da automação |
+| Piper (voz) é GPL-3.0 e o `.exe` o distribuiria | Decidir a licença ou trocar o motor antes do build (está isolado em `MotorPiper`) |
 | Alerta do SmartScreen no `.exe` | Documentar falso positivo; assinar o executável no futuro |
 | Token do GitHub com permissões demais ou vazado | Escopo mínimo, somente leitura, `keyring`, revogável |
 | Mapa lento com muitos nós | Cache de posições, cálculo em thread separada, limite de nós e agrupamento |
@@ -168,6 +169,7 @@ Fora por ora, por custo alto e pouco ganho: acessórios do personagem, acesso pe
 3. Quais pastas locais entram no mapa de projetos e quais contas ou organizações do GitHub? Repositórios privados entram?
 4. O mapa deve ficar na v2 junto do Cérebro ou continua na v3?
 5. O `gh` CLI já está instalado e autenticado no computador?
+6. Distribuir o Orion sob uma licença compatível com a GPL-3.0 do Piper ou trocar o motor de voz?
 
 ## 8. Inspirações (v3)
 

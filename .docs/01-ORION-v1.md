@@ -147,7 +147,7 @@ Configurações em `%APPDATA%\Orion\`, dados de trabalho em `%LOCALAPPDATA%\Orio
 ## 4. Qualidade, desempenho e métricas
 
 - **Teste de ferramentas:** cada ferramenta é testada sozinha, sem o LLM.
-- **Conjunto fixo de pedidos de teste** (cerca de 30, em português) rodado a cada troca de modelo, medindo: ferramenta escolhida corretamente, parâmetros corretos e ausência de ações indevidas.
+- **Conjunto fixo de pedidos de teste** (30 na v1, 45 com as ferramentas da v2, em português) rodado a cada troca de modelo, medindo: ferramenta escolhida corretamente, parâmetros corretos e ausência de ações indevidas.
 - **Teste de injeção:** páginas de teste com instruções maliciosas para verificar que o Orion não as obedece.
 - **Desempenho:** interface a ~60 quadros por segundo; nenhuma chamada de rede na thread principal.
 - **Requisitos mínimos:** Windows 10/11, Python 3.11 ou 3.12. GPU NVIDIA só é necessária para o painel de GPU e para LLM local.
@@ -238,7 +238,7 @@ Janela mínima de 1000 × 640, padrão de 1280 × 720. Abaixo de 1280 px de larg
 - O palco central tem o título pequeno no topo e o halo (arcos) na base.
 - Uma **maquete** (imagem do layout) fica em [`mockup.png`](mockup.png) e serve de comparação com a implementação.
 
-→ **Evolui em:** a coluna direita ganha Clima e Calendário na [v2](02-ORION-v2.md#d-paineis).
+→ **Evolui em:** a coluna direita ganha Clima, Calendário e Mapa na [v2](02-ORION-v2.md#d-paineis).
 
 ## D2. Componentes
 
