@@ -25,12 +25,15 @@ Claude Code lê .claude/skills/<nome>/SKILL.md. Carregue somente as regras e ref
 
 ## Documentação do projeto
 
-A documentação do Orion fica em .docs/. Antes de alterar comportamento, requisito ou interface, leia somente o arquivo pertinente:
+A documentação do Orion fica em .docs/. Convenções de edição e memória do projeto, sempre carregadas:
+
+- @.docs/CLAUDE.md
+- @.docs/memory/MEMORY.MD
+
+Antes de alterar comportamento, requisito ou interface, leia somente o arquivo pertinente:
 
 - .docs/00-ORION-Indice.md: base comum (arquitetura, segurança, armazenamento, base visual, decisões) e mapa das fases.
 - .docs/01-ORION-v1.md, .docs/02-ORION-v2.md e .docs/03-ORION-v3.md: requisitos (RF-NN) e design de cada fase; abra só o da fase em trabalho.
-- .docs/memory/MEMORY.MD: estado atual, próximo passo e pendências.
-- .docs/CLAUDE.md: convenções de edição; leia antes de editar qualquer arquivo de .docs/.
 
 ## Documentação via Context7
 
